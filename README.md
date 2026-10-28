@@ -30,9 +30,13 @@ the swearing filter; only the swipe and the status chip are İhbar's. There is d
 "dismiss all": a video is marked "not a violation" one at a time.
 
 The horizontal axis is the decision (on the `trafik_cezasi` account only, and only for videos
-that came in over Instagram): **swipe right to report the video as a traffic violation, swipe left
-to dismiss it**. The İhbar server ingests Instagram alone, so a Messenger or WhatsApp video has no
-record there to approve; on those the card does not move. The request is held for
+from a channel the İhbar server ingests): **swipe right to report the video as a traffic violation,
+swipe left to dismiss it**. The app asks which channels those are when the feed opens
+(`GET /admin/ihbar/kanallar`, answered by İhbar through the DMRandevu session; today Instagram and
+WhatsApp, which DMRandevu forwards to İhbar). If that answer does not come, only Instagram swipes,
+as before. A video from any other channel (Messenger today) has no record there to approve; on
+those the card does not move. The list lives on the server so that a new channel opens without a
+store release. The request is held for
 three seconds behind an undo chip, and swiping back onto the page cancels it too. Dismissing a
 video that belongs to a multi-video report removes only that video; the report stays up with the
 rest of its evidence. Dismissing one that was already approved retracts it from the officers it
@@ -60,7 +64,8 @@ download needs the business's token — so the server names it `wa-media://{salo
 the proxy resolves it through Graph on each request. Meta keeps an inbound media id downloadable
 for **7 days**, so a WhatsApp video older than that is not in the feed at all (an Instagram link
 can die sooner; that still shows as an expired link). Each item's `channel`
-(`instagram` / `facebook` / `whatsapp`) decides the header and the decision axis; against a server
+(`instagram` / `facebook` / `whatsapp`) decides the header and, with the İhbar channel list above,
+the decision axis; against a server
 too old to send it, the app reads the `fb:` / `wa:` prefix of the client id instead.
 
 Everyone signs in with their own username and password, created by the super admin on the

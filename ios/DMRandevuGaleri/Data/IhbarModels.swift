@@ -59,6 +59,11 @@ struct IhbarStatusRequest: Encodable {
 // blockingFields sadece eksik bilgi dalında), yani sentezlenmiş çözücü sağlam
 // bir yanıtı çözemezdi.
 
+/// Kaydırmanın açık olduğu kanallar (`GET /admin/ihbar/kanallar`).
+struct IhbarChannelsResponse: Decodable {
+    let channels: [String]
+}
+
 /// Toplu durum yanıtı. Öğeler İSTEK SIRASIYLA dönüyor, yani istemci kendi
 /// listesiyle konumdan eşleştirebilir.
 struct IhbarStatusResponse: Decodable {

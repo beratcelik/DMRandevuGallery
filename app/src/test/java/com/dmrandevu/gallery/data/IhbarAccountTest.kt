@@ -93,4 +93,27 @@ class IhbarAccountTest {
         assertEquals("", SettingsStore.DEFAULT_IG_ACCOUNT)
         assertFalse(IhbarAccount.matches(SettingsStore.DEFAULT_IG_ACCOUNT))
     }
+
+    // ── kaydırmanın açık olduğu kanallar ──────────────────────────────────────
+
+    @Test
+    fun `sunucunun kanal adları uygulamanın kanallarına çevriliyor`() {
+        assertEquals(
+            setOf(ChatChannel.INSTAGRAM, ChatChannel.WHATSAPP),
+            IhbarAccount.channelsFrom(listOf("instagram", "whatsapp"))
+        )
+    }
+
+    @Test
+    fun `tanınmayan kanal atlanıyor, büyük harf ve boşluk sorun değil`() {
+        assertEquals(
+            setOf(ChatChannel.WHATSAPP),
+            IhbarAccount.channelsFrom(listOf(" WhatsApp ", "tiktok"))
+        )
+    }
+
+    @Test
+    fun `liste okunamazsa yalnızca Instagram`() {
+        assertEquals(setOf(ChatChannel.INSTAGRAM), IhbarAccount.DEFAULT_CHANNELS)
+    }
 }

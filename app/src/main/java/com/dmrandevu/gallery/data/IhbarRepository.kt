@@ -38,6 +38,17 @@ class IhbarRepository(private val client: OkHttpClient, private val settings: Se
      * [MAX_ITEMS] öğe kabul ediyor; bölme işi çağırana ait, çünkü kaç gidiş geliş yapıldığı
      * burada gizlenmemeli.
      */
+    /**
+     * Kaydırmanın açık olduğu kanallar — ihbar sisteminin aldığı kanallar.
+     * Hata fırlatıyor; çağıran yalnızca Instagram'a düşüyor ([IhbarAccount.DEFAULT_CHANNELS]).
+     */
+    suspend fun channels(): List<String> = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$base/admin/ihbar/kanallar").get().build()
+        client.newCall(request).execute().use { response ->
+            json.decodeFromString<IhbarChannelsResponse>(response.requireBody()).channels
+        }
+    }
+
     suspend fun status(items: List<IhbarItem>): List<IhbarStatusItem> = withContext(Dispatchers.IO) {
         if (items.isEmpty()) return@withContext emptyList()
         val payload = json.encodeToString(IhbarStatusRequest.serializer(), IhbarStatusRequest(items))

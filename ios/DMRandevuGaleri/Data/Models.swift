@@ -1,7 +1,7 @@
 import Foundation
 
 /// The inbox a conversation came in through. One account's gallery mixes all three.
-enum ChatChannel: Equatable {
+enum ChatChannel: Hashable {
     case instagram, facebook, whatsapp
 }
 

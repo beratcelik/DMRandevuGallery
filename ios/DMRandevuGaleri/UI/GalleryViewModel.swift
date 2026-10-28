@@ -68,15 +68,31 @@ final class GalleryViewModel {
     /// hesabın işaretlerinin diğerinde görünmesi bu yüzden mümkün değil.
     let ihbarAvailable: Bool
 
+    /// Kaydırmanın açık olduğu kanallar; ihbar sisteminden okunuyor
+    /// (``loadIhbarChannels()``). Okunana kadar ve okunamazsa yalnızca Instagram.
+    private(set) var ihbarChannels = IhbarAccount.defaultChannels
+
     /// Bu konuşmanın videoları ihbar sistemine gidebilir mi?
     ///
-    /// HESAP YETMİYOR, KANAL DA INSTAGRAM OLMALI: ihbar sunucusu mesajları yalnızca
-    /// Instagram'dan alıyor (webhook ve Conversations API taraması); aynı hesabın
-    /// Messenger ya da WhatsApp'tan gelen videosunun orada hiçbir kaydı yok. O videoda
-    /// kaydırma, onaylanacak bir şeyi olmayan bir kararı vaat ederdi ve her seferinde
-    /// "bulunamadı" dönerdi.
+    /// HESAP YETMİYOR, KANAL DA İHBAR SİSTEMİNİN ALDIĞI BİR KANAL OLMALI: ihbar
+    /// sisteminde kaydı olmayan bir kanalın videosunda kaydırma, onaylanacak bir şeyi
+    /// olmayan bir kararı vaat ederdi ve her seferinde "bulunamadı" dönerdi. Hangi
+    /// kanalların aktığını ihbar sistemi söylüyor (``ihbarChannels``); bugün Instagram
+    /// ve WhatsApp, Messenger değil.
     func ihbarApplies(to conversation: Conversation) -> Bool {
-        ihbarAvailable && conversation.chatChannel == .instagram
+        ihbarAvailable && ihbarChannels.contains(conversation.chatChannel)
+    }
+
+    /// İhbar sisteminin hangi kanalların videolarını aldığını sorar ve gelen listeyle
+    /// eldeki sayfaları yeniden boyar.
+    ///
+    /// NEDEN YENİDEN BOYAMA: ilk sayfa çoğu zaman bu cevaptan önce geliyor ve o an
+    /// yalnızca Instagram videoları soruldu; WhatsApp videolarının düğmesi cevap
+    /// gelince boyanmalı.
+    func loadIhbarChannels() async {
+        guard ihbarAvailable, let names = try? await ihbar.channels() else { return }
+        ihbarChannels = IhbarAccount.channels(from: names)
+        refreshIhbar(items)
     }
 
     private let repository = ServiceLocator.repository!
@@ -114,6 +130,7 @@ final class GalleryViewModel {
     // MARK: - Paging
 
     func loadMore(initial: Bool = false) async {
+        if initial { Task { await loadIhbarChannels() } }
         guard !loadingMore, initial || hasMore else { return }
         loadingMore = true
         defer {

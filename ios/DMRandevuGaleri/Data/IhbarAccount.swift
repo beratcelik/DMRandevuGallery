@@ -51,4 +51,35 @@ enum IhbarAccount {
         guard !trimmed.isEmpty else { return false }
         return trimmed.caseInsensitiveCompare(handle) == .orderedSame || trimmed == igId
     }
+
+    /// Sunucu cevap veremezse geçerli olan kanallar: yalnızca Instagram.
+    ///
+    /// NEDEN BU KADAR DAR: kaydırma, ihbar sisteminde karşılığı olan bir videoda
+    /// anlamlı. Liste okunamadığında WhatsApp videosunda kaydırma göstermek, belki
+    /// hiç alınmamış bir kaydı onaylatmayı vaat etmek olurdu; Instagram ise ihbar
+    /// sisteminin baştan beri aldığı tek kanal.
+    static let defaultChannels: Set<ChatChannel> = [.instagram]
+
+    /// Sunucunun kanal adları ("instagram", "whatsapp") → uygulamanın kanalları.
+    ///
+    /// NEDEN LİSTE SUNUCUDAN GELİYOR: kaydırma eskiden burada "yalnızca Instagram"
+    /// diye sabitti ve WhatsApp eklenince iki mağazaya yeni sürüm gerekti. Hangi
+    /// kanalın ihbar sistemine aktığını ihbar sistemi biliyor
+    /// (`/admin/ihbar/kanallar`); yeni bir kanal artık güncelleme beklemeden açılır.
+    /// Tanınmayan ad atlanıyor. Karşılaştırma `caseInsensitiveCompare` ile —
+    /// yukarıdaki ``matches(_:)`` ile aynı Türkçe yerel gerekçesi.
+    static func channels(from names: [String]) -> Set<ChatChannel> {
+        let known: [(String, ChatChannel)] = [
+            ("instagram", .instagram), ("whatsapp", .whatsapp),
+            ("facebook", .facebook), ("messenger", .facebook),
+        ]
+        var result: Set<ChatChannel> = []
+        for name in names {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let match = known.first(where: { trimmed.caseInsensitiveCompare($0.0) == .orderedSame }) {
+                result.insert(match.1)
+            }
+        }
+        return result
+    }
 }

@@ -54,4 +54,35 @@ object IhbarAccount {
         val normalized = account?.trim()?.removePrefix("@")?.lowercase() ?: return false
         return normalized == HANDLE || normalized == IG_ID
     }
+
+    /**
+     * Sunucu cevap veremezse geçerli olan kanallar: yalnızca Instagram.
+     *
+     * NEDEN BU KADAR DAR: kaydırma, ihbar sisteminde karşılığı olan bir videoda
+     * anlamlı. Liste okunamadığında WhatsApp videosunda kaydırma göstermek,
+     * belki hiç alınmamış bir kaydı onaylatmayı vaat etmek olurdu; Instagram ise
+     * ihbar sisteminin baştan beri aldığı tek kanal.
+     */
+    val DEFAULT_CHANNELS: Set<ChatChannel> = setOf(ChatChannel.INSTAGRAM)
+
+    /**
+     * Sunucunun kanal adları ("instagram", "whatsapp") → uygulamanın kanalları.
+     *
+     * NEDEN LİSTE SUNUCUDAN GELİYOR: kaydırma eskiden burada "yalnızca Instagram"
+     * diye sabitti ve WhatsApp eklenince iki mağazaya yeni sürüm gerekti. Hangi
+     * kanalın ihbar sistemine aktığını ihbar sistemi biliyor
+     * (`/admin/ihbar/kanallar`); yeni bir kanal artık güncelleme beklemeden açılır.
+     * Tanınmayan ad atlanıyor: bu sürümün çizemediği bir kanal ileride listeye
+     * girebilir. `lowercase()` parametresiz — yerel ayardan bağımsız (yukarıdaki
+     * [matches] ile aynı gerekçe).
+     */
+    fun channelsFrom(names: List<String>): Set<ChatChannel> =
+        names.mapNotNullTo(mutableSetOf()) { name ->
+            when (name.trim().lowercase()) {
+                "instagram" -> ChatChannel.INSTAGRAM
+                "whatsapp" -> ChatChannel.WHATSAPP
+                "facebook", "messenger" -> ChatChannel.FACEBOOK
+                else -> null
+            }
+        }
 }

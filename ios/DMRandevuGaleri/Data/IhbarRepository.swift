@@ -78,6 +78,21 @@ final class IhbarRepository {
         return try await post("/admin/ihbar/ihlal-degil", body: body)
     }
 
+    /// Kaydırmanın açık olduğu kanallar — ihbar sisteminin aldığı kanallar.
+    /// Hata fırlatıyor; çağıran yalnızca Instagram'a düşüyor (``IhbarAccount/defaultChannels``).
+    func channels() async throws -> [String] {
+        guard let url = URLComponents(string: base + "/admin/ihbar/kanallar")?.url else {
+            throw InvalidServerAddressError()
+        }
+        let (data, response) = try await session.data(for: URLRequest(url: url))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw UnauthorizedError() }
+        guard (200..<300).contains(status) else {
+            throw IhbarError(code: "HTTP_\(status)", message: "İhbar kanal listesi alınamadı (HTTP \(status))")
+        }
+        return try decoder.decode(IhbarChannelsResponse.self, from: data).channels
+    }
+
     private func post<T: Decodable>(_ path: String, body: Data) async throws -> T {
         // Adres ayarlardan geliyor, yani pekâlâ adres olmayan bir şey olabilir.
         guard let url = URLComponents(string: base + path)?.url else {

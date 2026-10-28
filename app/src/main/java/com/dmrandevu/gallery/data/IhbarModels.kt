@@ -74,6 +74,12 @@ data class IhbarStatusResponse(
     val items: List<IhbarStatusItem> = emptyList()
 )
 
+/** Kaydırmanın açık olduğu kanallar (`GET /admin/ihbar/kanallar`). */
+@Serializable
+data class IhbarChannelsResponse(
+    val channels: List<String> = emptyList()
+)
+
 /**
  * Tek bir videonun durumu.
  *

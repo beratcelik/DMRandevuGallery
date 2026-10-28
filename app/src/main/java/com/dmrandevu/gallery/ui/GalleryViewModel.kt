@@ -11,7 +11,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dmrandevu.gallery.ServiceLocator
 import android.os.SystemClock
-import com.dmrandevu.gallery.data.ChatChannel
 import com.dmrandevu.gallery.data.Conversation
 import com.dmrandevu.gallery.data.ConversationChangedException
 import com.dmrandevu.gallery.data.IhbarAccount
@@ -137,6 +136,13 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         private set
 
     /**
+     * Kaydırmanın açık olduğu kanallar; ihbar sisteminden okunuyor
+     * ([loadIhbarChannels]). Okunana kadar ve okunamazsa yalnızca Instagram.
+     */
+    var ihbarChannels by mutableStateOf(IhbarAccount.DEFAULT_CHANNELS)
+        private set
+
+    /**
      * Elde tutulan işaretlerin ait olduğu hesap; [onAccountShown] değişimi
      * bununla karşılaştırarak anlıyor.
      */
@@ -201,6 +207,24 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
 
     init {
         loadMore(initial = true)
+        loadIhbarChannels()
+    }
+
+    /**
+     * İhbar sisteminin hangi kanalların videolarını aldığını sorar ve gelen
+     * listeyle eldeki sayfaları yeniden boyar.
+     *
+     * NEDEN YENİDEN BOYAMA: ilk sayfa çoğu zaman bu cevaptan önce geliyor ve o
+     * an yalnızca Instagram videoları soruldu; WhatsApp videolarının düğmesi
+     * cevap gelince boyanmalı.
+     */
+    private fun loadIhbarChannels() {
+        if (!ihbarEnabled) return
+        viewModelScope.launch {
+            val names = runCatching { ihbar.channels() }.getOrNull() ?: return@launch
+            ihbarChannels = IhbarAccount.channelsFrom(names)
+            refreshIhbar(items.toList())
+        }
     }
 
     // ── paging ────────────────────────────────────────────────────────────────────
@@ -583,6 +607,7 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
             ihbarMarks.clear()
         }
         ihbarEnabled = isIhbarAccount(accountId)
+        loadIhbarChannels()
     }
 
     /**
@@ -604,14 +629,14 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
     /**
      * Bu konuşmanın videoları ihbar sistemine gidebilir mi?
      *
-     * HESAP YETMİYOR, KANAL DA INSTAGRAM OLMALI: ihbar sunucusu mesajları
-     * yalnızca Instagram'dan alıyor (webhook ve Conversations API taraması);
-     * aynı hesabın Messenger ya da WhatsApp'tan gelen videosunun orada hiçbir
-     * kaydı yok. O videoda kaydırma, onaylanacak bir şeyi olmayan bir kararı
-     * vaat ederdi ve her seferinde "bulunamadı" dönerdi.
+     * HESAP YETMİYOR, KANAL DA İHBAR SİSTEMİNİN ALDIĞI BİR KANAL OLMALI: ihbar
+     * sisteminde kaydı olmayan bir kanalın videosunda kaydırma, onaylanacak bir
+     * şeyi olmayan bir kararı vaat ederdi ve her seferinde "bulunamadı" dönerdi.
+     * Hangi kanalların aktığını ihbar sistemi söylüyor ([ihbarChannels]); bugün
+     * Instagram ve WhatsApp, Messenger değil.
      */
     fun ihbarApplies(conversation: Conversation): Boolean =
-        ihbarEnabled && conversation.channel == ChatChannel.INSTAGRAM
+        ihbarEnabled && conversation.channel in ihbarChannels
 
     /** Bir videonun düğmesinin bildiği her şey; hiç sorulmamışsa varsayılan. */
     fun ihbarMark(conversationKey: String, mediaIndex: Int): IhbarMark =

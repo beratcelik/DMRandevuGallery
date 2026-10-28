@@ -46,4 +46,18 @@ final class IhbarAccountTests: XCTestCase {
         XCTAssertFalse(IhbarAccount.matches("trafik_cezasi_2"))
         XCTAssertFalse(IhbarAccount.matches("xtrafik_cezasi"))
     }
+
+    // MARK: - Kaydırmanın açık olduğu kanallar (Android: IhbarAccountTest ile aynı senaryolar)
+
+    func testServerChannelNamesBecomeAppChannels() {
+        XCTAssertEqual(IhbarAccount.channels(from: ["instagram", "whatsapp"]), [.instagram, .whatsapp])
+    }
+
+    func testUnknownChannelsAreSkippedAndCaseDoesNotMatter() {
+        XCTAssertEqual(IhbarAccount.channels(from: [" WhatsApp ", "tiktok"]), [.whatsapp])
+    }
+
+    func testWithoutAListOnlyInstagram() {
+        XCTAssertEqual(IhbarAccount.defaultChannels, [.instagram])
+    }
 }
