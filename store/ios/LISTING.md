@@ -95,7 +95,9 @@ the app for having no content. Say so in the review notes, in English:
 1. **Accept the updated Apple Developer Program License Agreement** (developer.apple.com/account).
    Until then App Store Connect will not take new submissions. The deadline shown was 2026-10-29.
 2. Build: `1.1 (3)` (server default `https://cheto.ai`) is the one attached; `1.1 (2)` was
-   uploaded first, the same day. For the next one raise `CURRENT_PROJECT_VERSION` in the
+   uploaded first, the same day. `1.2 (4)` (the İhbar swipe on WhatsApp videos too) is archived,
+   not uploaded: it goes up once 1.1 is out of review. It is 1.2, not 1.1, because App Store
+   Connect refuses a new build of a version it has already approved. For the next one raise `CURRENT_PROJECT_VERSION` in the
    project (App Store Connect refuses a repeat), then Product → Archive → Distribute App → App
    Store Connect, or the `xcodebuild` lines in `ios/README.md`.
 3. **TestFlight** (team only, like Play's internal testing): add the team as App Store Connect users
