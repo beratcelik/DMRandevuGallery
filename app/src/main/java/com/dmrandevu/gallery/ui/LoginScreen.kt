@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,14 @@ fun LoginScreen(
         return
     }
 
+    // The server looks the username up as typed (case-sensitive Redis key), so a keyboard that
+    // capitalises "trafik_cezasi_admin1" or autocorrects it makes a correct password look wrong.
+    // The iOS form turns both off for the same fields.
+    val identifierKeyboard = KeyboardOptions(
+        capitalization = KeyboardCapitalization.None,
+        autoCorrectEnabled = false
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -85,7 +94,7 @@ fun LoginScreen(
             onValueChange = viewModel::onUsername,
             label = { Text(stringResource(R.string.login_username)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardOptions = identifierKeyboard.copy(imeAction = ImeAction.Next),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp)
@@ -109,7 +118,7 @@ fun LoginScreen(
             label = { Text(stringResource(R.string.login_account)) },
             singleLine = true,
             prefix = { Text("@") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = identifierKeyboard.copy(imeAction = ImeAction.Done),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp)
