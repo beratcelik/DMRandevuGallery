@@ -158,7 +158,10 @@ struct GalleryView: View {
         }
         .onChange(of: model.sessionLost) { _, lost in
             guard lost else { return }
-            playerManager?.releaseAll()
+            // Hesap /me ile doğruluyor; oturum gerçekten bittiyse bu ekran kapanıyor ve oynatıcılar
+            // onDisappear'da bırakılıyor. Bitmediyse galeri olduğu gibi kalıyor ve bir sonraki 401
+            // yeniden sorabiliyor.
+            model.sessionCheckStarted()
             onSessionLost()
         }
         .onChange(of: model.watermark) { _, _ in

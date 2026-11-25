@@ -31,7 +31,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,9 +124,17 @@ fun SettingsSheet(
 
     val accountState by account.state.collectAsStateWithLifecycle()
     val me = (accountState as? AccountState.Ready)?.me
-    // Sayfa her açılışta hesabı yeniden okuyor: kanal bağlama sekmesi uygulamaya dönmeden
-    // kapatılmış olabilir, abonelik mağazada değişmiş olabilir.
-    LaunchedEffect(Unit) { account.refresh() }
+    // Sayfa her açılışta ve tarayıcıdan her dönüşte hesabı yeniden okuyor: kanal bağlama sekmesi
+    // uygulamaya dönmeden kapatılmış olabilir, asistan Cheto'nun ayarlarında açılıp kapatılmış ya da
+    // abonelik mağazada değişmiş olabilir.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) account.refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val version = remember(context) {
         runCatching {

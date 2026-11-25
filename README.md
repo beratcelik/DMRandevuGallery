@@ -132,8 +132,10 @@ business app uses. There is no server address, username or password field.
    The code alone is useless to any other app that catches it.
 
 The token is sent as `Authorization: Bearer` to cheto.ai only (never to a CDN), on Android by
-the OkHttp interceptor in `ServiceLocator`. A 401 deletes it and returns to the login screen; a
-network failure does not (the "Sunucuya ulaşılamadı" screen keeps the session).
+the OkHttp interceptor in `ServiceLocator`. A 401 does not sign out by itself: the app asks `/me`
+first and returns to the login screen only when that is refused too (a CDN's refusal relayed by
+the media proxy once signed people out over one unplayable video). A network failure keeps the
+session (the "Sunucuya ulaşılamadı" screen).
 
 A first Instagram sign-in creates a **gallery-only** account on the server: the chatbot,
 comment replies and booking are off and locked (`chatbotAllowed: false`), and incoming
@@ -141,8 +143,11 @@ Instagram, WhatsApp and Messenger messages are only recorded for the gallery. Th
 opened later together with Cheto.
 
 **Review demo login:** store reviewers cannot open an Instagram business account, so a long press
-on the logo opens a username/password dialog for the demo account (`POST /auth/password`,
-`DEMO_LOGIN_*` on the server). Nobody else sees it.
+on the logo opens a username/password dialog. The Gallery has its own demo sign-in,
+**`galeri.demo`** (`GALLERY_DEMO_LOGIN_*` on the server; the password is only with the owner and in
+the store review forms), which opens a demo account of made-up followers' dash-cam clips on the
+all-channels plan, so a reviewer can also try the pro plan's purchase in the sandbox. Nobody else
+sees the dialog.
 
 ### Subscription
 

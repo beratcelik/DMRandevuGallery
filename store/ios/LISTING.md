@@ -101,7 +101,7 @@ not ask on each build.
 The app signs in with Instagram only, and a reviewer cannot be expected to own an Instagram
 business account. A **hidden demo login** exists for them: a long press on the logo on the login
 screen opens a username/password dialog (server: `POST /api/gallery/v1/auth/password`, enabled by
-`DEMO_LOGIN_*`). The demo account is entitled without a purchase, so the reviewer reaches the
+`GALLERY_DEMO_LOGIN_*`, username `galeri.demo`). The demo account is entitled without a purchase, so the reviewer reaches the
 feed; they can still open the paywall's purchase sheet in the sandbox. **Never give them a real
 account.** The reviewer will swipe through the feed, and:
 

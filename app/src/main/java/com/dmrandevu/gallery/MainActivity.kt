@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
         if (server.orEmpty().trimEnd('/') == ServiceLocator.settings.serverOverride.orEmpty()) return
         Log.i("MainActivity", "debug server → ${server?.ifBlank { null } ?: "cheto.ai"}")
         ServiceLocator.settings.serverOverride = server
-        ServiceLocator.account.sessionLost()
+        ServiceLocator.account.signOutLocally()
     }
 
     private companion object {

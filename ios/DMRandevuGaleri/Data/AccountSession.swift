@@ -29,6 +29,7 @@ final class AccountSession {
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored let billing = StoreBilling()
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var verifyTask: Task<Void, Never>?
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
 
     init(repository: GalleryRepository, session: SessionStore, settings: SettingsStore) {
@@ -146,7 +147,7 @@ final class AccountSession {
             do {
                 apply(try await repository.me())
             } catch is UnauthorizedError {
-                sessionLost()
+                signOutLocally()
             } catch {
                 // Galeri ya da ödeme ekranı açıksa olduğu gibi kalıyor; yalnızca açılışta bekleniyorsa.
                 if state == .checking { state = .unreachable }
@@ -171,8 +172,29 @@ final class AccountSession {
         if case .ready = state { refresh() }
     }
 
-    /// Ekranlardan biri oturumun bittiğini gördü (401).
+    /// Ekranlardan biri oturumun bittiğini düşünüyor (bir 401): anahtar hemen silinmiyor, önce /me ile
+    /// soruluyor. 401 her zaman "oturumun bitti" demek değil (medya vekili Meta'nın cevabını
+    /// iletebiliyordu); oturumu yalnızca /me'nin 401'i bitirir.
     func sessionLost() {
+        guard session.token != nil else {
+            state = .signedOut()
+            return
+        }
+        if verifyTask != nil { return }
+        verifyTask = Task {
+            defer { verifyTask = nil }
+            do {
+                apply(try await repository.me())
+            } catch is UnauthorizedError {
+                signOutLocally()
+            } catch {
+                // Ağ yok ya da sunucu cevap vermedi: oturum açık kalıyor.
+            }
+        }
+    }
+
+    /// Anahtar gerçekten geçersiz: girişe dönülüyor.
+    func signOutLocally() {
         session.clearToken()
         state = .signedOut()
     }

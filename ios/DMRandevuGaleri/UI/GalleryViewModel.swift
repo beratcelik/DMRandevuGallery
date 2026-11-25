@@ -36,6 +36,9 @@ final class GalleryViewModel {
     /// Raised when the server rejects the session; the UI drops back to the login screen.
     private(set) var sessionLost = false
 
+    /// Hesap oturumu doğrulamaya başladı; bir sonraki 401 yeniden haber verebilsin.
+    func sessionCheckStarted() { sessionLost = false }
+
     /// A message to flash over the video, cleared by the view once shown.
     var toast: String?
 

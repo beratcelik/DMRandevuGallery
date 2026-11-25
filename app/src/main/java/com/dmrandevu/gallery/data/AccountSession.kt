@@ -58,6 +58,7 @@ class AccountSession(
     val verifying: StateFlow<Boolean> = _verifying
 
     private var refreshJob: Job? = null
+    private var verifyJob: Job? = null
 
     /** Son bilinen hesap; giriş ekranındayken null. */
     val me: Me?
@@ -177,7 +178,7 @@ class AccountSession(
             try {
                 apply(repo.me())
             } catch (e: UnauthorizedException) {
-                sessionLost()
+                signOutLocally()
             } catch (e: Exception) {
                 Log.w(TAG, "me failed: ${e.message}")
                 // Galeri ya da ödeme ekranı açıksa olduğu gibi kalıyor; yalnızca açılışta bekleniyorsa.
@@ -197,9 +198,16 @@ class AccountSession(
         if (next is AccountState.Paywall && !wasPaywall) scope.launch { restore(silent = true) }
     }
 
-    /** Ağ ara katmanı: sunucu bu anahtara 401 dedi. */
+    /**
+     * Ağ ara katmanı: sunucumuzdan bir 401 geldi. Anahtar hemen silinmiyor, önce /me ile soruluyor.
+     *
+     * NEDEN: 401 her zaman "oturumun bitti" demek değil. Medya vekili bir videoyu Meta'dan
+     * alamadığında onun cevabını iletebiliyordu; bir video yüzünden kişi girişe atılıyor ve yeniden
+     * Instagram'a gitmek zorunda kalıyordu. Oturumu yalnızca /me'nin 401'i bitirir.
+     */
     fun onUnauthorized(token: String) {
-        if (session.clearToken(expected = token)) _state.value = AccountState.SignedOut()
+        if (token != session.token) return
+        scope.launch { verifySession() }
     }
 
     /** Ağ ara katmanı: galeri yolu 402 dedi; abonelik az önce bitmiş olabilir. */
@@ -207,8 +215,31 @@ class AccountSession(
         if (_state.value is AccountState.Ready) scope.launch { refresh() }
     }
 
-    /** Ekranlardan biri oturumun bittiğini gördü (401). */
+    /** Ekranlardan biri oturumun bittiğini düşünüyor (bir 401): /me ile doğrulanıyor. */
     fun sessionLost() {
+        verifySession()
+    }
+
+    private fun verifySession() {
+        if (session.token == null) {
+            _state.value = AccountState.SignedOut()
+            return
+        }
+        if (verifyJob?.isActive == true) return
+        verifyJob = scope.launch {
+            try {
+                apply(repo.me())
+            } catch (e: UnauthorizedException) {
+                signOutLocally()
+            } catch (e: Exception) {
+                // Ağ yok ya da sunucu cevap vermedi: oturum açık kalıyor.
+                Log.w(TAG, "session check failed: ${e.message}")
+            }
+        }
+    }
+
+    /** Anahtar gerçekten geçersiz (ya da sunucu değişti): girişe dönülüyor. */
+    fun signOutLocally() {
         session.clearToken()
         _state.value = AccountState.SignedOut()
     }
@@ -259,7 +290,7 @@ class AccountSession(
             val current = me ?: return
             apply(current.copy(subscription = subscription))
         } catch (e: UnauthorizedException) {
-            sessionLost()
+            verifySession()
         } catch (e: AccountRequestException) {
             Log.w(TAG, "purchase verify HTTP ${e.status}: ${e.serverMessage}")
             if (!silent) _notices.tryEmit(e.serverMessage?.let(Notice::Text) ?: Notice.Res(R.string.paywall_verify_failed))

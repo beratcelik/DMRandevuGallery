@@ -64,7 +64,7 @@ way when they are redone.
 4. Fill the declarations Play asks for before it lets a release roll out:
    - *App access*: login is required. Sign-in is with Instagram; for review there is a hidden demo
      login: *long-press the blue logo on the login screen* and enter the demo username/password
-     (`DEMO_LOGIN_*` on the server) **for an account that holds no real customer data**. Put those
+     (`GALLERY_DEMO_LOGIN_*`, username `galeri.demo` on the server) **for an account that holds no real customer data**. Put those
      instructions in the access notes.
    - *Data safety*: the app signs in with Instagram and sends the videos it shows to the Cheto
      server (cheto.ai, the same server as dmrandevu.com); it keeps a sign-in token on the device,
