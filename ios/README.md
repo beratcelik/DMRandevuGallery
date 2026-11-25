@@ -69,6 +69,10 @@ different answer:
 | ExoPlayer `setVideoEffects` | `AVPlayerItem.videoComposition` | Both let the watermark preview run through the very code the export uses. |
 | MediaStore | `PHPhotoLibrary`, album "DMRandevu" | |
 | `ADD_TO_STORY` intent | `instagram-stories://` + pasteboard | Reels is unreachable on both platforms without Meta's approval, so both save to the library and open Instagram. |
+| Custom Tab + `intent://` return, `singleTask` activity | `ASWebAuthenticationSession` (`webAuthenticationSession`) | The session hands the `ai.cheto.gallery://` callback straight back; Android has no equivalent, so the server returns through an intent link and the activity picks it up in `onNewIntent`. |
+| Bearer header from an OkHttp interceptor | Token as the `cheto_gallery` cookie (Keychain is the source) | URLSession has no interceptor and Apple advises against setting `Authorization` on the session; AVFoundation only takes cookies. The cookie is scoped to the server's host, so it never reaches a CDN. |
+| Play Billing (`PlayBilling`), server acknowledges | StoreKit 2 (`StoreBilling`), app finishes the transaction after the server verified it | Same rule both ways: nothing is settled on the phone before the server has tied the purchase to the Instagram account. |
+| `SubscriptionOffers` picks the trial offer | `isEligibleForIntroOffer` | Play only returns offers the person may use; StoreKit says so itself. |
 
 Two behaviours differ on purpose and are worth knowing:
 
@@ -117,7 +121,10 @@ Three suites:
   subtitle cases swap the server for a fixed word list and run anywhere.
 - **`DMRandevuGaleriUITests`** — drives the real app: the header and the right-edge filter rail, every toggle, tap
   to pause, press to run fast, the scrubber, vertical paging and the caption sheet. Needs a signed-in
-  app (or `DMRANDEVU_USER` / `DMRANDEVU_PASS` in the runner environment) and skips otherwise.
+  app (or `DMRANDEVU_USER` / `DMRANDEVU_PASS` for the review demo account, entered through the
+  hidden login behind a long press on the logo) and skips otherwise. `SettingsUITests` and
+  `PublishUITests` run only against a local stand-in server (`DMRANDEVU_MOCK_SERVER`, passed to the
+  app as `-debug_server`).
   Swiping forward past a customer queues their deletion, exactly as it does in use.
 
 Run the UI tests in the simulator unless the phone is unlocked and awake — device UI automation

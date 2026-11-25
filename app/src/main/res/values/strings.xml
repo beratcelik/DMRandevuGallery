@@ -2,17 +2,56 @@
 <resources>
     <string name="app_name">Cheto Gallery</string>
 
-    <!-- Login -->
+    <!-- Giriş: yalnızca Instagram. Demo girişi (mağaza incelemesi) logoya uzun basınca açılıyor. -->
     <string name="login_title">Cheto Gallery</string>
-    <string name="login_server">Sunucu adresi</string>
+    <string name="login_tagline">Instagram, WhatsApp ve Messenger\'a gelen videolar tek ekranda.</string>
+    <string name="login_instagram">Instagram ile giriş yap</string>
+    <string name="login_instagram_hint">Videoların geldiği Instagram işletme ya da içerik üreticisi hesabıyla gir. WhatsApp ve Messenger\'ı girdikten sonra Ayarlar\'dan bağlarsın.</string>
+    <string name="login_terms_notice">Giriş yaparak Kullanım Koşulları\'nı ve Gizlilik Politikası\'nı kabul etmiş olursun.</string>
+    <string name="login_error_network">Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.</string>
+    <string name="login_error_closed">Instagram ile giriş şu an kapalı. Biraz sonra tekrar dene.</string>
+    <string name="login_error_expired">Giriş yarım kaldı ya da süresi doldu. Tekrar dene.</string>
+    <string name="login_error_bad_login">Kullanıcı adı ya da şifre yanlış.</string>
+    <string name="login_error_no_instagram">Bu hesaba bağlı bir Instagram hesabı yok.</string>
+    <string name="login_demo_title">Demo hesabı</string>
     <string name="login_username">Kullanıcı adı</string>
     <string name="login_password">Şifre</string>
-    <string name="login_account">Instagram hesabı</string>
-    <string name="login_submit">Giriş Yap</string>
-    <string name="login_failed">Giriş başarısız. Bilgileri kontrol edin.</string>
-    <string name="login_account_not_found">Instagram hesabı bulunamadı</string>
-    <string name="login_network_error">Sunucuya ulaşılamadı</string>
+    <string name="login_submit">Giriş yap</string>
     <string name="checking_session">Oturum kontrol ediliyor…</string>
+    <string name="unreachable_title">Sunucuya ulaşılamadı</string>
+    <string name="unreachable_body">İnternet bağlantını kontrol edip tekrar dene. Oturumun açık kalıyor.</string>
+    <string name="retry">Tekrar dene</string>
+    <string name="terms_of_use">Kullanım koşulları</string>
+
+    <!-- Ödeme ekranı. Abonelik Instagram hesabına bağlı; iPhone\'da alınan burada da geçerli. -->
+    <string name="paywall_title">Bütün videolar tek ekranda</string>
+    <string name="paywall_signed_in_as">\@%1$s olarak giriş yaptın</string>
+    <string name="paywall_lapsed">Aboneliğin sona erdi. Videoları görmeye devam etmek için yenile.</string>
+    <string name="paywall_feature_channels">Instagram, WhatsApp ve Messenger\'a gelen videolar tek akışta</string>
+    <string name="paywall_feature_filters">Yüz ve plaka bulanıklaştırma, küfürlere bip</string>
+    <string name="paywall_feature_share">Altyazı, filigran ve Instagram\'a tek dokunuşla paylaşım</string>
+    <string name="paywall_price_trial">%1$s ücretsiz, sonra %2$s / %3$s</string>
+    <string name="paywall_price">%1$s / %2$s</string>
+    <string name="paywall_start_trial">Ücretsiz denemeyi başlat</string>
+    <string name="paywall_subscribe">Abone ol</string>
+    <string name="paywall_restore">Satın alımları geri yükle</string>
+    <string name="paywall_renewal_notice">Abonelik iptal edilmedikçe her dönemin sonunda otomatik yenilenir ve ücret Google Play hesabından alınır. Deneme süresi bitmeden iptal edersen ücret alınmaz. Google Play\'de Ödemeler ve abonelikler bölümünden istediğin zaman iptal edebilirsin. Abonelik Instagram hesabına bağlıdır; aynı hesapla iPhone\'da da geçerlidir.</string>
+    <string name="paywall_loading">Abonelik bilgisi yükleniyor…</string>
+    <string name="paywall_unavailable">Abonelik bilgisi yüklenemedi. Telefonda Google Play\'in açık ve güncel olduğundan emin ol.</string>
+    <string name="paywall_switch_account">Başka hesapla gir</string>
+    <string name="paywall_pending">Ödeme onay bekliyor. Onaylanınca abonelik kendiliğinden açılır.</string>
+    <string name="paywall_failed">Satın alma tamamlanamadı.</string>
+    <string name="paywall_verify_failed">Ödeme alındı ama henüz doğrulanamadı. Birazdan \"Satın alımları geri yükle\"ye bas.</string>
+    <string name="paywall_nothing_to_restore">Bu Google hesabında Cheto Gallery aboneliği bulunamadı.</string>
+    <string name="paywall_store_unavailable">Google Play\'e ulaşılamadı.</string>
+    <string name="period_day">%1$d gün</string>
+    <string name="period_week">%1$d hafta</string>
+    <string name="period_month">%1$d ay</string>
+    <string name="period_year">%1$d yıl</string>
+    <string name="period_unit_day">gün</string>
+    <string name="period_unit_week">hafta</string>
+    <string name="period_unit_month">ay</string>
+    <string name="period_unit_year">yıl</string>
 
     <!-- Gallery -->
     <string name="loading">Yükleniyor…</string>
@@ -28,18 +67,28 @@
     <string name="logout">Çıkış yap</string>
     <string name="settings">Ayarlar</string>
     <string name="settings_account">Hesap</string>
-    <string name="settings_user">Kullanıcı</string>
     <string name="settings_instagram">Instagram hesabı</string>
     <string name="settings_version">Sürüm</string>
-    <string name="settings_change_password">Şifreyi değiştir</string>
-    <string name="settings_current_password">Mevcut şifre</string>
-    <string name="settings_new_password">Yeni şifre (en az 10 karakter)</string>
-    <string name="settings_repeat_password">Yeni şifre (tekrar)</string>
-    <string name="settings_password_mismatch">Yeni şifreler aynı değil</string>
-    <string name="settings_password_changed">Şifre değişti</string>
-    <string name="settings_password_failed">Şifre değiştirilemedi</string>
     <string name="settings_logout_title">Çıkış yapılsın mı?</string>
-    <string name="settings_logout_body">Bu telefondaki oturum kapanır. Başka bir hesapla girebilirsin.</string>
+    <string name="settings_logout_body">Bu telefondaki oturum kapanır. Aboneliğin hesabında kalır; aynı Instagram hesabıyla yeniden girebilirsin.</string>
+    <string name="settings_subscription">Abonelik</string>
+    <string name="subscription_managed">Ücretsiz (yönetilen hesap)</string>
+    <string name="subscription_demo">Demo hesabı</string>
+    <string name="subscription_trial_renews">Deneme süresi; %1$s tarihinde ücretli aboneliğe geçer</string>
+    <string name="subscription_trial_ends">Deneme süresi; %1$s tarihinde biter</string>
+    <string name="subscription_renews">Etkin; %1$s tarihinde yenilenir</string>
+    <string name="subscription_ends">İptal edildi; %1$s tarihine kadar açık</string>
+    <string name="subscription_payment_issue">Ödeme alınamadı. Mağazadan ödeme yöntemini güncelle.</string>
+    <string name="subscription_inactive">Abonelik yok</string>
+    <string name="subscription_manage">Aboneliği yönet</string>
+    <string name="subscription_manage_apple">iPhone\'da alındı; App Store\'dan yönetilir.</string>
+    <string name="settings_channels">Kanallar</string>
+    <string name="settings_channels_hint">Bağlı kanallara gelen videolar galeride görünür. Bağlama sayfası tarayıcıda açılır; bitince uygulamaya dönülür.</string>
+    <string name="channel_instagram">Instagram</string>
+    <string name="channel_connected">Bağlı</string>
+    <string name="channel_connect">Bağla</string>
+    <string name="channel_reconnect">Yeniden bağla</string>
+    <string name="channel_open_failed">Bağlantı sayfası açılamadı. Biraz sonra tekrar dene.</string>
     <string name="settings_privacy">Gizlilik politikası</string>
     <string name="settings_watermark">Filigran</string>
     <string name="settings_watermark_look">Renk</string>

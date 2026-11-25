@@ -1,11 +1,13 @@
 import Foundation
 
-/// Remembers everything needed to log back in except the password.
+/// Kişinin seçimleri (filtreler, filigran, altyazı) ve giriş yapan hesabın adı.
+///
+/// Sunucu her zaman cheto.ai; giriş ekranında adres sorulmuyor. Yalnızca hata ayıklama yapısında
+/// yerel bir deneme sunucusu verilebiliyor: `-debug_server http://127.0.0.1:3111` başlatma
+/// argümanı (UI testleri de böyle bağlanıyor).
 final class SettingsStore {
 
     static let defaultBaseURL = "https://cheto.ai"
-    // BOŞ: her kişi kendi hesabını yazıyor. Eskiden "trafik_cezasi" geliyordu ve başka hesabın
-    // kullanıcısı, yanlış hesabı fark etmeden "hesap bulunamadı" ile karşılaşıyordu.
     static let defaultIGAccount = ""
 
     private let defaults: UserDefaults
@@ -17,20 +19,27 @@ final class SettingsStore {
         defaults.register(defaults: [Key.fastPlates: true])
     }
 
+    /// Sunucu: cheto.ai, hata ayıklama yapısında `-debug_server` verilmişse o.
     var baseURL: String {
-        get { defaults.string(forKey: Key.baseURL) ?? Self.defaultBaseURL }
-        set {
-            var trimmed = newValue
+        #if DEBUG
+        if let override = defaults.string(forKey: Key.debugServer)?.trimmingCharacters(in: .whitespaces),
+           !override.isEmpty {
+            var trimmed = override
             while trimmed.hasSuffix("/") { trimmed.removeLast() }
-            defaults.set(trimmed, forKey: Key.baseURL)
+            return trimmed
         }
+        #endif
+        return Self.defaultBaseURL
     }
 
-    var adminUsername: String {
-        get { defaults.string(forKey: Key.admin) ?? "" }
-        set { defaults.set(newValue.trimmingCharacters(in: .whitespaces), forKey: Key.admin) }
+    /// Şifreli girişten kalan anahtarlar: elle yazılan sunucu adresi ve kullanıcı adı. Instagram
+    /// girişinde ikisi de kullanılmıyor.
+    func forgetPasswordLogin() {
+        defaults.removeObject(forKey: Key.legacyBaseURL)
+        defaults.removeObject(forKey: Key.legacyAdmin)
     }
 
+    /// Giriş yapan Instagram hesabının adı (sunucudan, /me). Filigran ve hesap kuralları okuyor.
     var igUsername: String {
         get { defaults.string(forKey: Key.ig) ?? Self.defaultIGAccount }
         set {
@@ -149,8 +158,9 @@ final class SettingsStore {
     }
 
     private enum Key {
-        static let baseURL = "base_url"
-        static let admin = "admin_username"
+        static let debugServer = "debug_server"
+        static let legacyBaseURL = "base_url"
+        static let legacyAdmin = "admin_username"
         static let ig = "ig_username"
         static let blurFaces = "blur_faces"
         static let blurPlates = "blur_plates"

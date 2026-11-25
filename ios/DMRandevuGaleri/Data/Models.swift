@@ -67,11 +67,6 @@ struct GalleryPage: Decodable {
     var total: Int = 0
 }
 
-struct ResolveResponse: Decodable {
-    let igId: String
-    var username: String = ""
-}
-
 struct CaptionResponse: Decodable {
     var caption: String = ""
 }
@@ -112,17 +107,10 @@ struct CaptionFailedError: Error {
 /// Thrown when the server rejects the session; the UI drops back to the login screen.
 struct UnauthorizedError: Error {}
 
-/// Şifre değişmedi; `message` sunucunun söylediği (Türkçe) sebep, doğrudan ekrana yazılabilir.
-struct PasswordChangeError: Error {
-    let message: String
-}
-
-struct AccountNotFoundError: Error {}
-
 /// Silinmedi: müşteri, bu telefon onu yükledikten sonra yeniden yazdı (sunucunun 409'u).
 struct ConversationChangedError: Error {}
 
-/// The stored or typed server address is not a usable URL.
+/// The (debug-only) server override is not a usable URL.
 struct InvalidServerAddressError: Error {}
 
 /// Any other non-2xx answer, kept apart from the two the UI reacts to specifically.

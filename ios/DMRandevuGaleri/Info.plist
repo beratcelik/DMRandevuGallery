@@ -35,6 +35,21 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Videolar DMRandevu albümüne kaydedilir.</string>
 
+	<!-- Tarayıcıdan dönüş: Instagram girişi (auth?code=…) ve kanal bağlama (return?msg=…). Normalde
+	     ASWebAuthenticationSession bu adresi kendisi yakalıyor; bu kayıt, sayfa oturumun dışında
+	     (Safari'de) açılmışsa da uygulamaya dönülebilsin diye. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>ai.cheto.gallery</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>ai.cheto.gallery</string>
+			</array>
+		</dict>
+	</array>
+
 	<!-- Without these, canOpenURL always answers no and the Hikaye and Reels buttons would
 	     report Instagram as missing even when it is installed. -->
 	<key>LSApplicationQueriesSchemes</key>

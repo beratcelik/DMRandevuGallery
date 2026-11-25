@@ -4,7 +4,6 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -19,13 +18,17 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Every call the app makes against the DMRandevu admin API. All endpoints are gated by the
- * express-session cookie, which [PersistentCookieJar] carries automatically.
+ * Every call the app makes against the DMRandevu server.
+ *
+ * Instagram ile giriş (sunucu: routes/galleryAppRoutes.js) bir anahtar veriyor; [ServiceLocator]'daki
+ * ara katman onu sunucuya giden her isteğe `Authorization: Bearer` olarak ekliyor. Galeri yolları
+ * (/admin/media-gallery-page, /admin/media-proxy, …) aynı anahtarla, yalnızca o Instagram hesabı için
+ * açılıyor; abonelik yoksa 402 dönüyor ([SubscriptionRequiredException]).
  */
 class GalleryRepository(
     private val client: OkHttpClient,
     private val settings: SettingsStore,
-    private val cookieJar: PersistentCookieJar
+    private val session: SessionStore
 ) {
 
     // encodeDefaults: gönderilen bir pencere varsayılana eşit alanları (21:00, 60 dk) da taşımalı.
@@ -38,68 +41,83 @@ class GalleryRepository(
     fun proxyUrl(rawUrl: String): String =
         "$base/admin/media-proxy?url=" + URLEncoder.encode(rawUrl, "UTF-8")
 
-    /**
-     * The login route answers with a 302 either way, so success is decided by the Location
-     * header — redirects must stay off or we would follow it and lose that signal.
-     */
-    suspend fun login(baseUrl: String, username: String, password: String): Boolean =
-        withContext(Dispatchers.IO) {
-            settings.baseUrl = baseUrl
-            val body = FormBody.Builder()
-                .add("username", username)
-                .add("password", password)
-                .build()
-            val request = Request.Builder()
-                .url("${baseUrl.trimEnd('/')}/admin/auth/login")
-                .post(body)
-                .build()
-            val noRedirect = client.newBuilder()
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .build()
-            noRedirect.newCall(request).execute().use { response ->
-                // The Set-Cookie on this very 302 is what the cookie jar stores.
-                val location = response.header("Location").orEmpty()
-                response.isRedirect && !location.contains("/admin/login")
-            }
-        }
+    private val api: String get() = "$base/api/gallery/v1"
 
-    /**
-     * Account identifier → Instagram id.
-     *
-     * A numeric entry is already an id and is used as-is — the same passthrough the server does.
-     * That also means the app can talk to a server that does not carry the resolve endpoint yet,
-     * as long as the id is typed instead of the @handle.
-     */
-    suspend fun resolveAccount(igUsername: String): ResolveResponse {
-        val account = igUsername.trim().removePrefix("@")
-        if (account.isNotEmpty() && account.all { it.isDigit() }) {
-            return ResolveResponse(igId = account, username = account)
-        }
-        return withContext(Dispatchers.IO) {
-            val url = "$base/admin/media-gallery-resolve".toHttpUrl().newBuilder()
-                .addQueryParameter("username", account)
-                .build()
-            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                if (response.code == 404) {
-                    // Either the account is unknown, or this server predates the resolve
-                    // endpoint. Fall back to the handles we already know the id for, so the
-                    // app keeps working against a server that has not been updated yet.
-                    KNOWN_ACCOUNTS[account.lowercase()]
-                        ?.let { return@use ResolveResponse(igId = it, username = account) }
-                    throw AccountNotFoundException()
-                }
-                json.decodeFromString<ResolveResponse>(response.requireBody())
-            }
+    // ── Instagram ile giriş ───────────────────────────────────────────────────────
+
+    /** Giriş adresi: PKCE challenge'ına bağlı bir Instagram yetkilendirme sayfası. */
+    suspend fun startSignIn(challenge: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("challenge", challenge).toString().toRequestBody(JSON_MEDIA_TYPE)
+        client.newCall(Request.Builder().url("$api/auth/start").post(body).build()).execute().use { response ->
+            if (response.code == 503) throw SignInClosedException()
+            json.decodeFromString<SignInStart>(response.requireAccountBody()).url
         }
     }
 
-    /** Cheapest authenticated call that proves the stored session cookie is still good. */
-    suspend fun isSessionValid(igId: String): Boolean = try {
-        loadPage(igId, offset = 0, limit = 1)
-        true
-    } catch (e: UnauthorizedException) {
-        false
+    /** Tarayıcıdan dönen kod + doğrulayıcı → anahtar ve hesap. */
+    suspend fun exchangeCode(code: String, verifier: String, deviceName: String): SignedIn = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("code", code).put("verifier", verifier).put("deviceName", deviceName)
+            .toString().toRequestBody(JSON_MEDIA_TYPE)
+        client.newCall(Request.Builder().url("$api/auth/token").post(body).build()).execute().use { response ->
+            json.decodeFromString<SignedIn>(response.requireAccountBody())
+        }
+    }
+
+    /** Yalnızca mağaza incelemesinin demo hesabı için: kullanıcı adı ve şifre. */
+    suspend fun demoSignIn(username: String, password: String, deviceName: String): SignedIn = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("username", username).put("password", password).put("deviceName", deviceName)
+            .toString().toRequestBody(JSON_MEDIA_TYPE)
+        client.newCall(Request.Builder().url("$api/auth/password").post(body).build()).execute().use { response ->
+            if (response.code == 401 || response.code == 404) throw BadLoginException()
+            json.decodeFromString<SignedIn>(response.requireAccountBody())
+        }
+    }
+
+    /** Hesap, kanallar ve abonelik. 401 → oturum bitti. */
+    suspend fun me(): Me = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url("$api/me").build()).execute().use { response ->
+            json.decodeFromString<Me>(response.requireAccountBody())
+        }
+    }
+
+    /** WhatsApp/Messenger bağlama sayfasına tek kullanımlık bağlantı (tarayıcıda açılacak). */
+    suspend fun webSession(path: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("path", path).toString().toRequestBody(JSON_MEDIA_TYPE)
+        client.newCall(Request.Builder().url("$api/web-session").post(body).build()).execute().use { response ->
+            json.decodeFromString<WebSession>(response.requireAccountBody()).url
+        }
+    }
+
+    /** Play'den gelen satın almayı sunucuya doğrulatır (sunucu Google'a soruyor ve onaylıyor). */
+    suspend fun verifyGooglePurchase(purchaseToken: String): Subscription = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("purchaseToken", purchaseToken).toString().toRequestBody(JSON_MEDIA_TYPE)
+        val slowClient = client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
+        slowClient.newCall(Request.Builder().url("$api/billing/google").post(body).build()).execute().use { response ->
+            json.decodeFromString<SubscriptionResponse>(response.requireAccountBody()).subscription
+        }
+    }
+
+    /** Çıkış: sunucudaki anahtarı iptal etmeyi DENER, her durumda yerelini siler. */
+    suspend fun logout() = withContext(Dispatchers.IO) {
+        try {
+            client.newCall(
+                Request.Builder().url("$api/auth/logout").post(ByteArray(0).toRequestBody(null)).build()
+            ).execute().close()
+        } catch (e: Exception) {
+            Log.w("GalleryLogout", "server logout failed, clearing locally: ${e.message}")
+        } finally {
+            session.clearToken()
+        }
+    }
+
+    private fun Response.requireAccountBody(): String {
+        if (code == 401) throw UnauthorizedException()
+        val text = body?.string().orEmpty()
+        if (!isSuccessful) {
+            val reason = runCatching { json.decodeFromString<CaptionError>(text) }.getOrNull()
+            throw AccountRequestException(code, reason?.message ?: reason?.error)
+        }
+        return text
     }
 
     suspend fun loadPage(igId: String, offset: Int, limit: Int): GalleryPage = withContext(Dispatchers.IO) {
@@ -305,56 +323,10 @@ class GalleryRepository(
         throw PublishFailedException(code, reason?.message ?: reason?.error)
     }
 
-    /**
-     * Kişinin KENDİ şifresini değiştirir. Hangi şifrenin değiştiği oturumdan belli; istekte kullanıcı
-     * adı yok. Sunucu "mevcut şifre yanlış"ı 400 ile söylüyor, 401 ile değil: 401 "oturumun bitti"
-     * demek ve kişiyi giriş ekranına atardı.
-     */
-    suspend fun changePassword(currentPassword: String, newPassword: String) = withContext(Dispatchers.IO) {
-        val payload = JSONObject().apply {
-            put("currentPassword", currentPassword)
-            put("newPassword", newPassword)
-        }
-        val request = Request.Builder()
-            .url("$base/admin/account/password")
-            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (response.code == 401) throw UnauthorizedException()
-            val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val reason = when (response.code) {
-                    // Giriş denemeleriyle aynı hatalı-deneme bütçesi; sunucu düz metinle yanıtlıyor.
-                    429 -> "Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin."
-                    else -> runCatching { json.decodeFromString<CaptionError>(text) }.getOrNull()?.error
-                }
-                throw PasswordChangeException(reason ?: "Şifre değiştirilemedi (HTTP ${response.code}).")
-            }
-        }
-    }
-
-    /**
-     * Çıkış: sunucudaki oturumu kapatmayı DENER, her durumda yerel çerezi siler.
-     *
-     * Sunucuya ulaşılamasa bile çıkış yapılmış olmalı — çıkış, ağın varlığına bağlı bir şey
-     * olmamalı. Sunucu oturumu en geç yedi gün sonra kendiliğinden bitiyor.
-     */
-    suspend fun logout() = withContext(Dispatchers.IO) {
-        try {
-            val noRedirect = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
-            noRedirect.newCall(Request.Builder().url("$base/admin/logout").build()).execute().close()
-        } catch (e: Exception) {
-            Log.w("GalleryLogout", "server logout failed, clearing locally: ${e.message}")
-        } finally {
-            clearSession()
-        }
-    }
-
-    fun clearSession() = cookieJar.clear()
-
     /** Body text of a successful response; maps the server's 401 JSON onto a typed failure. */
     private fun Response.requireBody(): String {
         if (code == 401) throw UnauthorizedException()
+        if (code == 402) throw SubscriptionRequiredException()
         val text = body?.string().orEmpty()
         if (!isSuccessful) throw IllegalStateException("HTTP $code")
         return text
@@ -368,22 +340,11 @@ class GalleryRepository(
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val AUDIO_MEDIA_TYPE = "audio/mp4".toMediaType()
         val VIDEO_MEDIA_TYPE = "video/mp4".toMediaType()
-
-        /** Handle → Instagram id, for servers without /admin/media-gallery-resolve. */
-        val KNOWN_ACCOUNTS = mapOf(
-            "trafik_cezasi" to "17841468848724091",
-            "trafykamerasi" to "17841472755272054"
-        )
     }
 }
 
-class AccountNotFoundException : Exception("Account not found")
-
 /** Silinmedi: müşteri, bu telefon onu yükledikten sonra yeniden yazdı (sunucunun 409'u). */
 class ConversationChangedException : Exception("The customer wrote again; not deleted")
-
-/** Şifre değişmedi; [message] sunucunun söylediği (Türkçe) sebep, doğrudan ekrana yazılabilir. */
-class PasswordChangeException(message: String) : Exception(message)
 
 /**
  * Caption üretilemedi ve sunucu bunun nedenini söyledi. [serverMessage] doğrudan kullanıcıya

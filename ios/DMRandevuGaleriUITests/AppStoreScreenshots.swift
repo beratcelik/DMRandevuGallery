@@ -26,7 +26,7 @@ final class AppStoreScreenshots: XCTestCase {
         app = XCUIApplication()
         app.launch()
 
-        if app.secureTextFields["loginPassword"].waitForExistence(timeout: 8) {
+        if app.buttons["loginInstagram"].waitForExistence(timeout: 8) {
             throw XCTSkip("Not signed in: sign in to the demo account in the app first")
         }
 

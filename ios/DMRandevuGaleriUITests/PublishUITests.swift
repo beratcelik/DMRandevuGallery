@@ -5,12 +5,13 @@ import XCTest
 ///
 /// YALNIZCA YEREL BİR SAHTE SUNUCUYA KARŞI KOŞUYOR (bkz. ``SettingsUITests``): `DMRANDEVU_MOCK_SERVER`
 /// yerel ya da özel ağ adresi değilse test atlanıyor. Gerçek sunucuda bu test bir videoyu Instagram'a
-/// paylaşılmak üzere sıraya koyardı. Sahte sunucu `trafik_cezasi`'yi 17841468848724091 kimliğine
-/// çözmeli ve `/admin/gallery-publish` yollarını (durum, pencere, yükleme, sıra, silme) taklit etmeli.
+/// paylaşılmak üzere sıraya koyardı. Sahte sunucu demo girişinde (`/api/gallery/v1/auth/password`)
+/// `trafik_cezasi` kullanıcı adına 17841468848724091 kimlikli, abonelikli bir hesap vermeli ve
+/// `/admin/gallery-publish` yollarını (durum, pencere, yükleme, sıra, silme) taklit etmeli. Uygulama
+/// sahte sunucuya `-debug_server` başlatma argümanıyla bağlanıyor (yalnızca hata ayıklama yapısında).
 final class PublishUITests: XCTestCase {
 
     private var app: XCUIApplication!
-    private var server = ""
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -20,8 +21,8 @@ final class PublishUITests: XCTestCase {
               host == "127.0.0.1" || host == "localhost" || host.hasPrefix("192.168.") || host.hasPrefix("10.") else {
             throw XCTSkip("DMRANDEVU_MOCK_SERVER must point at a local stand-in server")
         }
-        server = configured
         app = XCUIApplication()
+        app.launchArguments += ["-debug_server", configured]
         app.launch()
     }
 
@@ -87,15 +88,15 @@ final class PublishUITests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
     }
 
+    /// Gizli demo girişi (logoya uzun basınca); sahte sunucu kullanıcı adını hesap adı sayıyor.
     @MainActor
     private func signIn(account: String) {
-        let password = app.secureTextFields["loginPassword"]
-        XCTAssertTrue(password.waitForExistence(timeout: 15), "the login screen is not showing")
-        replace(app.textFields["loginServer"], with: server)
-        replace(app.textFields["loginUsername"], with: "demo")
-        replace(password, with: "demo")
-        replace(app.textFields["loginAccount"], with: account)
-        app.buttons["loginSubmit"].tap()
+        let logo = app.descendants(matching: .any)["loginLogo"]
+        XCTAssertTrue(logo.waitForExistence(timeout: 15), "the login screen is not showing")
+        logo.press(forDuration: 1.2)
+        replace(app.textFields["demoUsername"], with: account)
+        replace(app.secureTextFields["demoPassword"], with: "demo")
+        app.buttons["demoSubmit"].tap()
     }
 
     @MainActor

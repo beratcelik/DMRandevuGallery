@@ -49,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.ServiceLocator
+import com.dmrandevu.gallery.data.AccountSession
 import com.dmrandevu.gallery.player.PlaybackFailure
 import com.dmrandevu.gallery.player.PlayerManager
 
@@ -144,13 +145,20 @@ fun GalleryScreen(
         playerManager.setWatermark(viewModel.activeWatermark())
     }
 
+    // Hesaptan gelen cümleler: tarayıcıdan dönen kanal bağlama sonucu ("WhatsApp bağlandı").
+    LaunchedEffect(Unit) {
+        ServiceLocator.account.notices.collect { notice ->
+            when (notice) {
+                is AccountSession.Notice.Res -> toaster.show(notice.id, long = true)
+                is AccountSession.Notice.Text -> toaster.show(notice.text, long = true)
+            }
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                GalleryEvent.SessionLost -> {
-                    ServiceLocator.repository.clearSession()
-                    onSessionLost()
-                }
+                GalleryEvent.SessionLost -> onSessionLost()
 
                 is GalleryEvent.Toast -> toaster.show(event.messageRes)
 
@@ -276,12 +284,14 @@ fun GalleryScreen(
                 )
             }
 
-            // Bildirimler akışın ve tanıtımın üstünde (InAppToast.kt). Ayarlar kendi
-            // penceresinde açıldığı için onun üstüne çıkmıyor; oradan bildirim gelmiyor.
+            // Bildirimler akışın ve tanıtımın üstünde (InAppToast.kt). Ayarlar kendi penceresinde
+            // açıldığı için onun üstüne çıkmıyor; kanal bağlama sonucu orada da gösterilsin diye
+            // sayfa aynı [toaster]'ı kendi içinde bir kez daha çiziyor.
             ToastHost(toaster, Modifier.padding(padding))
 
             if (viewModel.settingsOpen) {
                 SettingsSheet(
+                    toaster = toaster,
                     watermarkOn = watermark,
                     watermarkStyle = watermarkStyle,
                     onWatermarkStyle = viewModel::setWatermarkStyle,

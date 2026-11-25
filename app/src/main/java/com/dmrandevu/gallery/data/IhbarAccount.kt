@@ -5,8 +5,8 @@ package com.dmrandevu.gallery.data
  *
  * Bu bir tercih değil, kurulumun kendisi: ihbar sunucusunun `IgAccount`
  * tablosunda tek satır var ve sunucunun `IG_ACCOUNT_ID` ayarı bu kimliği
- * gösteriyor. Galeri ise iki hesap geziyor (bkz. [GalleryRepository]
- * içindeki KNOWN_ACCOUNTS); trafykamerasi'ndeki bir videoya ihbar düğmesi
+ * gösteriyor. Galeri ise Instagram ile giren her hesabı geziyor;
+ * başka bir hesaptaki videoya ihbar düğmesi
  * göstermek, ihbar sisteminde karşılığı HİÇ olmayan bir kaydı onaylatmaya
  * çalışmak olurdu — sahip her seferinde "bulunamadı" cevabı alırdı ve
  * sebebini düğmeden anlayamazdı.
@@ -18,7 +18,7 @@ package com.dmrandevu.gallery.data
  */
 object IhbarAccount {
 
-    /** Instagram kullanıcı adı. Giriş ekranındaki hesap alanı artık boş geliyor; bu hesap yazılırsa ihbar açılır. */
+    /** Instagram kullanıcı adı; bu hesapla Instagram'dan girilince ihbar açılır. */
     const val HANDLE = "trafik_cezasi"
 
     /** Aynı hesabın sayısal Instagram kimliği; ihbar sunucusunun IG_ACCOUNT_ID'si. */
@@ -28,17 +28,15 @@ object IhbarAccount {
      * Gezilen hesap ihbar hesabı mı?
      *
      * NEDEN HEM AD HEM KİMLİK KABUL EDİLİYOR: hesap iki biçimde elimize
-     * geliyor. Giriş ekranındaki alana ad yazılabildiği gibi doğrudan sayısal
-     * kimlik de yazılabiliyor ve [GalleryRepository.resolveAccount] sayısal
-     * girdiyi olduğu gibi geçiriyor; galeri sayfaları ise her zaman çözülmüş
-     * sayısal kimlikle çekiliyor. Yalnızca birini karşılaştırmak, iki
-     * biçimden birinde düğmenin sessizce kaybolması demekti.
+     * geliyor. Galeri sayfaları sayısal kimlikle çekiliyor, adı ise sunucu
+     * (/me) veriyor ve ayarlarda saklanıyor. Yalnızca birini karşılaştırmak,
+     * iki biçimden birinde düğmenin sessizce kaybolması demekti.
      *
-     * NEDEN NORMALLEŞTİRİLİYOR: alan kullanıcının yazdığı metni saklıyor.
-     * "@Trafik_Cezasi" yazan biri doğru hesapta duruyor; baştaki @ ya da
-     * büyük harf yüzünden düğmeyi kaybetmemeli. [SettingsStore] yazarken
-     * zaten @ siliyor, ama karar burada verildiği için temizlik de burada
-     * duruyor — oradaki davranış yarın değişirse düğme sessizce kaybolurdu.
+     * NEDEN NORMALLEŞTİRİLİYOR: ad eskiden elle yazılıyordu ve "@Trafik_Cezasi"
+     * gibi gelebiliyordu; baştaki @ ya da büyük harf yüzünden düğme
+     * kaybolmamalı. [SettingsStore] yazarken zaten @ siliyor, ama karar burada
+     * verildiği için temizlik de burada duruyor — oradaki davranış yarın
+     * değişirse düğme sessizce kaybolurdu.
      */
     fun matches(account: String?): Boolean {
         // `lowercase()` PARAMETRESİZ ÇAĞRILIYOR ve öyle kalmalı: bu biçim

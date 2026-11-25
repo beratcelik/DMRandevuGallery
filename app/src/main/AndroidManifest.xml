@@ -11,6 +11,15 @@
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="video/mp4" />
         </intent>
+        <!-- Instagram girişi ve kanal bağlama tarayıcı sekmesinde (Custom Tab) açılıyor. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <application
@@ -24,12 +33,22 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:theme="@style/Theme.DMRandevuGallery">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Tarayıcıdan dönüş: giriş (auth?code=…) ve kanal bağlama (return?msg=…|err=…).
+                 Sunucu: utils/appReturnPage.js, mobileAuth.appLink / intentLink. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ai.cheto.gallery" android:host="auth" />
+                <data android:scheme="ai.cheto.gallery" android:host="return" />
             </intent-filter>
         </activity>
 

@@ -45,6 +45,14 @@ func formatPublishAt(_ isoTimestamp: String?) -> String? {
     return "\(day) \(time)"
 }
 
+/// Bir aboneliğin yenileneceği ya da biteceği gün: "25 Aralık", başka bir yıldaysa "3 Ocak 2027".
+/// Tarih yoksa tire; cümle yine okunur kalıyor. Android ikizi: `formatDate`.
+func formatDate(_ date: Date?) -> String {
+    guard let date else { return "—" }
+    let sameYear = Formatters.calendar.component(.year, from: date) == Formatters.calendar.component(.year, from: Date())
+    return sameYear ? Formatters.dayMonth.string(from: date) : Formatters.dayMonthYear.string(from: date)
+}
+
 private enum Formatters {
 
     static let calendar = Calendar.current

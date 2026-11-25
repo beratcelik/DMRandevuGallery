@@ -95,15 +95,17 @@ without stopping the queue. The server side is DMRandevu `routes/galleryPublishR
 
 ## Server
 
-The app is a client for an existing DMRandevu deployment — it has no backend of its own and
-stores nothing but the session cookie and the login form's last values. It signs in with admin
-credentials against `POST /admin/auth/login` and then uses `/admin/media-gallery-page`,
-`/admin/media-gallery-resolve`, `/admin/media-proxy`, `/admin/generate-caption`,
+The app is a client for DMRandevu at **`https://cheto.ai`**, always: the address is not asked
+for anywhere. It has no backend of its own and stores nothing but its sign-in token and the
+person's choices. Sign-in, the account and the subscription go through `/api/gallery/v1`
+(server: `routes/galleryAppRoutes.js`); the gallery itself still uses `/admin/media-gallery-page`,
+`/admin/media-proxy`, `/admin/generate-caption`, `/admin/transcribe`,
 `DELETE /admin/conversation/:salonId/:clientId` and, on the publishing account,
-`/admin/gallery-publish` (window, upload, queue).
+`/admin/gallery-publish` (window, upload, queue). The server turns the app's token into a scope
+of exactly one Instagram account for those routes; every other admin route answers 403.
 
 Videos are never fetched from Meta's CDNs directly; they stream through the server's
-media proxy, which is what carries the session cookie and handles range requests.
+media proxy, which checks the token and handles range requests.
 
 The app treats every video address as opaque and hands it to the proxy as it came. Instagram and
 Messenger addresses are CDN urls. A WhatsApp video has none — the webhook delivers a media id whose
@@ -115,26 +117,71 @@ can die sooner; that still shows as an expired link). Each item's `channel`
 the decision axis; against a server
 too old to send it, the app reads the `fb:` / `wa:` prefix of the client id instead.
 
-Everyone signs in with their own username and password, created by the super admin on the
-server's `/admin/admins` page. A **gallery user** (the default there) reaches only the media
-gallery of the Instagram accounts listed for them: any other account answers "not found", and the
-rest of the panel is closed. Typing another account on the login screen therefore fails as
-"account not found".
+### Signing in: Instagram only
 
-The gear in the top-right corner opens **Settings**: who is signed in, change your own password,
-sign out, the privacy policy (`https://cheto.ai/privacy`, the same page as the store listings; Play
-and the App Store both require it to be reachable from inside the app), and the version. Changing the password needs the current one; it never leaves the phone
-except to the server, and the app stores no password. Signing out closes the server session and clears
-everything of the previous person (loaded conversations included), so the next sign-in, as anyone,
-starts clean. A wrong current password is shown on the form; it does not log you out.
+The login screen has one button, **Instagram ile giriş yap**, the same Instagram Login the Cheto
+business app uses. There is no server address, username or password field.
 
-The Instagram account field on the login screen starts **empty**: each person types their own
-account, and the sign-in button stays off until it is filled. (It used to be pre-filled with
-`trafik_cezasi`, which gave everyone else a confusing "account not found".)
+1. The app makes a PKCE verifier (`data/Pkce`), keeps it on disk (`SessionStore`; Android may kill
+   the process while the browser is open) and sends its challenge to `POST /auth/start`.
+2. The returned Instagram authorization page opens in a browser tab (Custom Tab on Android,
+   `ASWebAuthenticationSession` on iOS). A web view would not do: Meta refuses its login inside
+   one, and it would not have the person's Instagram session.
+3. After Instagram the server sends the tab back to `ai.cheto.gallery://auth?code=…`
+   (`data/DeepLinks`); the app trades the code and the verifier for a token at `POST /auth/token`.
+   The code alone is useless to any other app that catches it.
 
-An account can be entered as an @handle or as a numeric Instagram id. Numeric ids and a couple
-of known handles are resolved on the device, so the app still works against a server that
-predates `/admin/media-gallery-resolve`.
+The token is sent as `Authorization: Bearer` to cheto.ai only (never to a CDN), on Android by
+the OkHttp interceptor in `ServiceLocator`. A 401 deletes it and returns to the login screen; a
+network failure does not (the "Sunucuya ulaşılamadı" screen keeps the session).
+
+A first Instagram sign-in creates a **gallery-only** account on the server: the chatbot,
+comment replies and booking are off and locked (`chatbotAllowed: false`), and incoming
+Instagram, WhatsApp and Messenger messages are only recorded for the gallery. The chatbot will be
+opened later together with Cheto.
+
+**Review demo login:** store reviewers cannot open an Instagram business account, so a long press
+on the logo opens a username/password dialog for the demo account (`POST /auth/password`,
+`DEMO_LOGIN_*` on the server). Nobody else sees it.
+
+### Subscription
+
+The app is a monthly subscription: Play product `gallery_monthly`, App Store product
+`ai.cheto.gallery.monthly`, each with a free trial. The subscription belongs to the **Instagram
+account**, not the phone or the store account: the server verifies every purchase with Google or
+Apple (`POST /billing/google`, `/billing/apple`), binds it to that account, and answers the
+gallery routes with **402** when it has lapsed. So a subscription bought on an iPhone opens the
+Android app too, and the server stops collecting new videos for an account without one.
+
+- `AccountGate` (pure, tested on both platforms) decides the screen: login, paywall or gallery.
+  The decision is the server's `subscription.entitled`; managed accounts (ours, such as
+  `trafik_cezasi`) and the review demo are always entitled.
+- The phone never acknowledges a Play purchase itself: the server does, after binding it. A paid
+  but unverified purchase (app killed, no network) is shown to the server again, silently, every
+  time the paywall opens, because Play refunds an unacknowledged purchase after three days.
+- The purchase carries the account's tag (`obfuscatedAccountId` on Play, `appAccountToken` on
+  iOS); the server refuses a purchase made for another Instagram account.
+- The paywall shows the price, the period, the trial (only when the store offers it to this
+  person: `SubscriptionOffers`), the auto-renewal terms, restore, the terms of use
+  (`https://cheto.ai/terms`) and the privacy policy, as both stores require.
+
+### Settings
+
+The gear in the top-right corner opens **Settings**: the Instagram account and the subscription
+(with "Aboneliği yönet" for Play), **Kanallar**, the watermark and subtitle styles, sign out, the
+privacy policy and terms (`https://cheto.ai/privacy`, `https://cheto.ai/terms`, the same pages
+as the store listings; Play and the App Store both require them to be reachable from inside the
+app), and the version.
+
+**Kanallar** connects WhatsApp and Messenger. Those are Meta's own pages (Embedded Signup,
+Facebook Login), so the server opens a one-time web session (`POST /web-session`) and the page
+opens in a browser tab; when it is done the server returns to `ai.cheto.gallery://return?msg=…`,
+the app shows the message and re-reads the account. Instagram can be reconnected the same way
+when its token expires.
+
+Signing out revokes the token on the server and clears everything of the previous person
+(loaded conversations included), so the next sign-in, as anyone, starts clean. The subscription
+stays with the Instagram account.
 
 ## Build
 
@@ -160,11 +207,13 @@ Play App Signing a lost upload key can be reset through Play support, but it is 
 Raise `versionCode` in `app/build.gradle.kts` for every upload; Play refuses a repeat. Store
 texts and graphics, and the Console checklist, are in `store/android/`.
 
-To point the app at a server running on the development machine, forward the port over USB and
-use `http://127.0.0.1:<port>` as the server address:
+A **debug** build can be pointed at a server on the development machine (release builds always
+use cheto.ai). Forward the port over USB and pass the address once; an empty value goes back to
+cheto.ai, and changing it signs out:
 
 ```sh
 adb reverse tcp:3111 tcp:3111
+adb shell am start -n ai.cheto.gallery/com.dmrandevu.gallery.MainActivity --es server http://127.0.0.1:3111
 ```
 
 ## Notes

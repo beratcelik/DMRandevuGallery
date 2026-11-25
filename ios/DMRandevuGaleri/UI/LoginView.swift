@@ -1,120 +1,174 @@
+import AuthenticationServices
 import SwiftUI
 
+/// Mağaza kayıtlarındaki politika ve koşullar; iki mağaza da uygulamanın içinden açılmasını istiyor.
+enum LegalLinks {
+    static let privacy = URL(string: "https://cheto.ai/privacy")!
+    static let terms = URL(string: "https://cheto.ai/terms")!
+}
+
+/// Giriş: yalnızca "Instagram ile giriş yap". Sunucu adresi, kullanıcı adı ve şifre sorulmuyor;
+/// sunucu her zaman cheto.ai ve hesap Instagram'dan geliyor. Android ikizi: `LoginScreen.kt`.
+///
+/// DEMO GİRİŞİ: mağaza incelemesi Instagram hesabı açamıyor; onlara verilen demo kullanıcı adı ve
+/// şifresi logoya uzun basınca açılan pencereye yazılıyor. Sıradan kullanıcı onu hiç görmüyor.
 struct LoginView: View {
 
-    let onAuthenticated: (String) -> Void
+    let account: AccountSession
+    let busy: Bool
+    let error: SignInError?
 
-    @State private var model = LoginViewModel()
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @State private var demoOpen = false
+    @State private var demoUser = ""
+    @State private var demoPassword = ""
 
     var body: some View {
-        Group {
-            if model.probing {
-                VStack(spacing: 16) {
-                    ProgressView().tint(.white)
-                    Text(Strings.checkingSession).foregroundStyle(.white)
-                }
-            } else {
-                form
-            }
-        }
-        .task { await model.probeExistingSession() }
-        .onChange(of: model.authenticated) { _, igId in
-            if let igId { onAuthenticated(igId) }
-        }
-    }
-
-    private var form: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 0) {
+                Spacer(minLength: 60)
+                AppMark()
+                    .onLongPressGesture { demoOpen = true }
+                    .accessibilityIdentifier("loginLogo")
+
                 Text(Strings.loginTitle)
                     .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(.white)
-                    .padding(.bottom, 12)
-
-                field(Strings.loginServer, text: $model.baseURL, identifier: "loginServer")
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-
-                field(Strings.loginUsername, text: $model.username, identifier: "loginUsername")
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-
-                field(Strings.loginPassword, text: $model.password, secure: true, identifier: "loginPassword")
-
-                field(Strings.loginAccount, text: $model.igUsername, prefix: "@", identifier: "loginAccount")
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-
-                if let error = model.error {
-                    Text(message(for: error))
-                        .foregroundStyle(.red)
-                        .padding(.top, 4)
-                }
+                    .padding(.top, 20)
+                Text(Strings.loginTagline)
+                    .font(.body)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .padding(.top, 8)
 
                 Button {
-                    Task { await model.submit() }
+                    Task {
+                        await account.signIn { url in
+                            try await webAuthenticationSession.authenticate(
+                                using: url,
+                                callback: .customScheme(DeepLinks.scheme),
+                                preferredBrowserSession: .shared,
+                                additionalHeaderFields: [:]
+                            )
+                        }
+                    }
                 } label: {
                     HStack {
-                        if model.submitting {
-                            ProgressView().tint(.white).padding(.trailing, 8)
-                        }
-                        Text(Strings.loginSubmit)
+                        if busy { ProgressView().tint(.black).padding(.trailing, 8) }
+                        Text(Strings.loginInstagram).font(.headline)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 14)
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("loginSubmit")
-                .disabled(
-                    model.submitting || model.username.isEmpty || model.password.isEmpty
-                        || model.igUsername.trimmingCharacters(in: .whitespaces).isEmpty
-                )
-                .padding(.top, 12)
-            }
-            .padding(24)
-        }
-        .scrollDismissesKeyboard(.interactively)
-    }
+                .foregroundStyle(.black)
+                .background(.white, in: .rect(cornerRadius: 14))
+                .disabled(busy)
+                .accessibilityIdentifier("loginInstagram")
+                .padding(.top, 40)
 
-    @ViewBuilder
-    private func field(
-        _ label: String,
-        text: Binding<String>,
-        secure: Bool = false,
-        prefix: String? = nil,
-        identifier: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.6))
-            HStack(spacing: 2) {
-                if let prefix {
-                    Text(prefix).foregroundStyle(.white.opacity(0.5))
+                Text(Strings.loginInstagramHint)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .padding(.top, 12)
+
+                if let error {
+                    Text(signInErrorText(error))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.red)
+                        .padding(.top, 20)
+                        .accessibilityIdentifier("loginError")
                 }
-                Group {
-                    if secure {
-                        SecureField("", text: text)
-                    } else {
-                        TextField("", text: text)
-                    }
+
+                Text(Strings.loginTermsNotice)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.top, 40)
+                HStack(spacing: 20) {
+                    Link(Strings.termsOfUse, destination: LegalLinks.terms)
+                    Link(Strings.settingsPrivacy, destination: LegalLinks.privacy)
                 }
+                .font(.footnote)
+                .padding(.top, 8)
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 24)
+        }
+        .alert(Strings.loginDemoTitle, isPresented: $demoOpen) {
+            TextField(Strings.loginUsername, text: $demoUser)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("demoUsername")
+            SecureField(Strings.loginPassword, text: $demoPassword)
+                .accessibilityIdentifier("demoPassword")
+            Button(Strings.loginSubmit) {
+                let user = demoUser, password = demoPassword
+                demoPassword = ""
+                Task { await account.demoSignIn(username: user, password: password) }
+            }
+            .accessibilityIdentifier("demoSubmit")
+            Button(Strings.cancel, role: .cancel) { demoPassword = "" }
+        }
+    }
+}
+
+func signInErrorText(_ error: SignInError) -> String {
+    switch error {
+    case .network: Strings.loginErrorNetwork
+    case .closed: Strings.loginErrorClosed
+    case .expired: Strings.loginErrorExpired
+    case .badLogin: Strings.loginErrorBadLogin
+    case .noInstagram: Strings.loginErrorNoInstagram
+    case .server(let message): message
+    }
+}
+
+/// Uygulamanın simgesi: bir DM balonu ve içinde oynat üçgeni, mavi zeminde.
+private struct AppMark: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color(red: 0x3D / 255, green: 0x5A / 255, blue: 0xFE / 255))
+            Image(systemName: "bubble.left.fill")
+                .font(.system(size: 52))
                 .foregroundStyle(.white)
-                .accessibilityIdentifier(identifier)
-                .onChange(of: text.wrappedValue) { _, _ in model.clearError() }
-            }
-            .padding(12)
-            .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 10))
+            Image(systemName: "play.fill")
+                .font(.system(size: 20))
+                .foregroundStyle(Color(red: 0x3D / 255, green: 0x5A / 255, blue: 0xFE / 255))
+                .offset(x: 2, y: -3)
+        }
+        .frame(width: 96, height: 96)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Saklı anahtar sunucuya soruluyor.
+struct CheckingView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            ProgressView().tint(.white)
+            Text(Strings.checkingSession).foregroundStyle(.white)
         }
     }
+}
 
-    private func message(for error: LoginError) -> String {
-        switch error {
-        case .credentials: Strings.loginFailed
-        case .accountNotFound: Strings.loginAccountNotFound
-        case .serverAddress: Strings.loginBadServer
-        case .network: Strings.loginNetworkError
+/// Anahtar var ama sunucuya ulaşılamadı: oturum kapatılmıyor, yeniden deneniyor.
+struct UnreachableView: View {
+    let account: AccountSession
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(Strings.unreachableTitle).font(.title2.weight(.semibold)).foregroundStyle(.white)
+            Text(Strings.unreachableBody)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white.opacity(0.7))
+            Button(Strings.retry) { account.refresh() }
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 12)
+            Button(Strings.logout) { Task { await account.logout() } }
+                .foregroundStyle(.white.opacity(0.7))
         }
+        .padding(28)
     }
 }

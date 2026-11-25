@@ -2,10 +2,10 @@ import XCTest
 
 /// Drives the real app the way the operator does.
 ///
-/// These need a live session on the device — the app is launched, not stubbed. Set
-/// `DMRANDEVU_USER`, `DMRANDEVU_PASS` and `DMRANDEVU_ACCOUNT` (default `trafik_cezasi`; the login
-/// screen no longer pre-fills it) in the runner environment to let the tests log in, or
-/// leave the app already signed in; without either they skip rather than fail.
+/// These need a live session on the device — the app is launched, not stubbed. Sign in with
+/// Instagram in the app beforehand, or set `DMRANDEVU_USER` and `DMRANDEVU_PASS` to the review
+/// demo account (the hidden login behind a long press on the logo); without either they skip
+/// rather than fail. The demo account needs videos for most of these to mean anything.
 ///
 /// Swiping forward past a customer queues their deletion, which is the app working as designed.
 /// Tests that need to move forward swipe back afterwards where they can, which cancels it.
@@ -384,23 +384,23 @@ final class GalleryUITests: XCTestCase {
 
     @MainActor
     private func signInIfNeeded() throws {
-        let password = app.secureTextFields["loginPassword"]
-        guard password.waitForExistence(timeout: 8) else { return } // already signed in
+        let instagram = app.buttons["loginInstagram"]
+        guard instagram.waitForExistence(timeout: 8) else { return } // already signed in
         let environment = ProcessInfo.processInfo.environment
         guard let user = environment["DMRANDEVU_USER"],
               let secret = environment["DMRANDEVU_PASS"] else {
-            throw XCTSkip("No stored session and no DMRANDEVU_USER / DMRANDEVU_PASS to log in with")
+            throw XCTSkip("No stored session and no DMRANDEVU_USER / DMRANDEVU_PASS for the demo login")
         }
-        let username = app.textFields["loginUsername"]
+        // Instagram girişi bir tarayıcı oturumu; test onu süremez. Demo girişi logoya uzun basınca.
+        app.descendants(matching: .any)["loginLogo"].press(forDuration: 1.2)
+        let username = app.textFields["demoUsername"]
+        XCTAssertTrue(username.waitForExistence(timeout: 5), "the demo login did not open")
         username.tap()
         username.typeText(user)
+        let password = app.secureTextFields["demoPassword"]
         password.tap()
         password.typeText(secret)
-        // Hesap alanı boş geliyor: hangi hesabın galerisine bakılacağı açıkça verilmeli.
-        let account = app.textFields["loginAccount"]
-        account.tap()
-        account.typeText(environment["DMRANDEVU_ACCOUNT"] ?? "trafik_cezasi")
-        app.buttons["loginSubmit"].tap()
+        app.buttons["demoSubmit"].tap()
     }
 
     @MainActor

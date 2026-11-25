@@ -114,7 +114,7 @@ struct GalleryView: View {
                     model.reportSessionLost()
                 }
             )
-            // Tam yükseklik: yarım yükseklikte şifre alanları klavyeyle birlikte ekrana sığmıyor.
+            // Tam yükseklik: hesap, kanallar ve önizlemeler yarım yüksekliğe sığmıyor.
             .presentationDetents([.large])
         }
         .environment(\.chromeInsets, insets)
@@ -133,9 +133,14 @@ struct GalleryView: View {
             // the first one of the new list is put under the pager as it arrives, just above.
             currentPageID = nil
         }
+        .onChange(of: ServiceLocator.account.notice) { _, notice in
+            // Hesaptan gelen cümle (tarayıcıdan dönen kanal bağlama sonucu) galerinin bildiriminde.
+            guard let notice else { return }
+            model.toast = notice
+            ServiceLocator.account.notice = nil
+        }
         .onChange(of: model.sessionLost) { _, lost in
             guard lost else { return }
-            ServiceLocator.repository.clearSession()
             playerManager?.releaseAll()
             onSessionLost()
         }

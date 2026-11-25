@@ -56,3 +56,13 @@ fun formatPublishAt(isoTimestamp: String?): String? {
         else -> "${moment.format(DAY_MONTH_YEAR)} $time"
     }
 }
+
+/**
+ * Bir aboneliğin yenileneceği ya da biteceği gün: "25 Aralık", başka bir yıldaysa "3 Ocak 2027".
+ * Tarih yoksa tire; cümle yine okunur kalıyor.
+ */
+fun formatDate(instant: Instant?): String {
+    if (instant == null) return "—"
+    val date = instant.atZone(ZoneId.systemDefault()).toLocalDate()
+    return if (date.year == LocalDate.now().year) date.format(DAY_MONTH) else date.format(DAY_MONTH_YEAR)
+}

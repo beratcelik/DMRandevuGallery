@@ -8,17 +8,26 @@ import com.dmrandevu.gallery.media.watermark.WatermarkLook
 import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
 import com.dmrandevu.gallery.media.watermark.WatermarkStyle
 
-/** Remembers everything needed to log back in except the password. */
-class SettingsStore(private val prefs: SharedPreferences) {
+/**
+ * Kişinin seçimleri (filtreler, filigran, altyazı) ve giriş yapan hesabın adı.
+ *
+ * [allowServerOverride] yalnızca hata ayıklama yapısında: sunucu her zaman cheto.ai, giriş
+ * ekranında adres sorulmuyor. Yerel bir deneme sunucusu için bkz. MainActivity (`--es server`).
+ */
+class SettingsStore(private val prefs: SharedPreferences, private val allowServerOverride: Boolean = false) {
 
-    var baseUrl: String
-        get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL)!!
-        set(value) = prefs.edit { putString(KEY_BASE_URL, value.trimEnd('/')) }
+    /** Sunucu: [DEFAULT_BASE_URL], hata ayıklama yapısında elle verilmişse o. */
+    val baseUrl: String
+        get() = serverOverride ?: DEFAULT_BASE_URL
 
-    var adminUsername: String
-        get() = prefs.getString(KEY_ADMIN, "")!!
-        set(value) = prefs.edit { putString(KEY_ADMIN, value.trim()) }
+    /** Yalnızca hata ayıklama yapısında okunuyor; null → cheto.ai. */
+    var serverOverride: String?
+        get() = prefs.getString(KEY_SERVER_OVERRIDE, null)?.takeIf { allowServerOverride && it.isNotBlank() }
+        set(value) = prefs.edit {
+            if (value.isNullOrBlank()) remove(KEY_SERVER_OVERRIDE) else putString(KEY_SERVER_OVERRIDE, value.trimEnd('/'))
+        }
 
+    /** Giriş yapan Instagram hesabının adı (sunucudan, /me). Filigran ve hesap kuralları okuyor. */
     var igUsername: String
         get() = prefs.getString(KEY_IG, DEFAULT_IG_ACCOUNT)!!
         set(value) = prefs.edit { putString(KEY_IG, value.trim().removePrefix("@")) }
@@ -131,10 +140,19 @@ class SettingsStore(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_PUBLISH_BUTTON, true)
         set(value) = prefs.edit { putBoolean(KEY_PUBLISH_BUTTON, value) }
 
+    /**
+     * Şifreli girişten kalan anahtarlar: çerezle tutulan eski yönetici oturumu, kullanıcı adı ve
+     * elle yazılan sunucu adresi. Instagram girişinde hiçbiri kullanılmıyor; eski oturum çerezi
+     * telefonda boşuna durmasın.
+     */
+    fun forgetPasswordLogin() = prefs.edit {
+        remove(KEY_LEGACY_COOKIES)
+        remove(KEY_LEGACY_ADMIN)
+        remove(KEY_LEGACY_BASE_URL)
+    }
+
     companion object {
         const val DEFAULT_BASE_URL = "https://cheto.ai"
-        // BOŞ: her kişi kendi hesabını yazıyor. Eskiden "trafik_cezasi" geliyordu ve başka hesabın
-        // kullanıcısı, yanlış hesabı fark etmeden "hesap bulunamadı" ile karşılaşıyordu.
         const val DEFAULT_IG_ACCOUNT = ""
         const val DEFAULT_BLUR_FACES = false
         const val DEFAULT_BLUR_PLATES = false
@@ -143,8 +161,10 @@ class SettingsStore(private val prefs: SharedPreferences) {
         const val DEFAULT_CENSOR_AUDIO = false
         const val DEFAULT_CENSOR_INSULTS = false
         const val DEFAULT_CENSOR_BY_HAND = false
-        private const val KEY_BASE_URL = "base_url"
-        private const val KEY_ADMIN = "admin_username"
+        private const val KEY_SERVER_OVERRIDE = "debug_server"
+        private const val KEY_LEGACY_BASE_URL = "base_url"
+        private const val KEY_LEGACY_ADMIN = "admin_username"
+        private const val KEY_LEGACY_COOKIES = "cookies"
         private const val KEY_IG = "ig_username"
         private const val KEY_BLUR_FACES = "blur_faces"
         private const val KEY_BLUR_PLATES = "blur_plates"

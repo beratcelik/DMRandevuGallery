@@ -1,6 +1,9 @@
+import AuthenticationServices
+import StoreKit
 import SwiftUI
 
-/// Ayarlar: hesap bilgisi, filigranın biçimi, şifre değiştirme, çıkış, gizlilik politikası ve sürüm.
+/// Ayarlar: hesap ve abonelik, kanallar (WhatsApp, Messenger), filigranın biçimi, altyazı, çıkış,
+/// gizlilik politikası ve sürüm.
 ///
 /// FİLİGRAN: açıp kapatmak videonun yanındaki düğmede kalıyor (her video için düşünülen bir şey);
 /// rengi ve yeri ise bir kere seçilip unutulan bir şey olduğu için burada.
@@ -8,12 +11,12 @@ import SwiftUI
 /// NEDEN ALT SAYFA: uygulamanın başka hiçbir ayar ekranı yok ve tek amacı videoları gezmek olan bir
 /// ekranın üstüne tam sayfa bir ekran eklemek gezinmeyi bozardı. Sağ üstteki dişli açıyor.
 ///
-/// ŞİFRE: kişi yalnızca KENDİ şifresini değiştiriyor (sunucu hangi şifre olduğunu oturumdan biliyor).
-/// Başarıda alanlar boşalıyor ve şifre hiçbir yerde saklanmıyor. Bir 401, kişinin kendi oturumunun
-/// bittiği anlamına geliyor ve giriş ekranına dönülüyor; "mevcut şifre yanlış" ise sunucudan 400 ile
-/// geliyor ve burada metniyle görünüyor.
+/// KANALLAR: Instagram girişle geliyor; WhatsApp ve Messenger'ı bağlamak Meta'nın kendi sayfalarında
+/// (Embedded Signup, Facebook girişi) yapılıyor. Sunucu tek kullanımlık bir web oturumu açıyor, sayfa
+/// tarayıcı oturumunda (`ASWebAuthenticationSession`) açılıyor, bitince sunucu
+/// `ai.cheto.gallery://return?msg=…` adresine gidiyor, oturum onu geri veriyor ve satırlar yenileniyor.
 ///
-/// ÇIKIŞ: önce sorulur, çünkü yanlışlıkla dokunulabilir ve geri dönüşü yeniden şifre girmektir.
+/// ÇIKIŞ: önce sorulur, çünkü yanlışlıkla dokunulabilir ve geri dönüşü yeniden Instagram girişidir.
 struct SettingsView: View {
 
     let watermarkOn: Bool
@@ -61,34 +64,25 @@ struct SettingsView: View {
         _subtitleStyle = State(initialValue: subtitleStyle)
     }
 
-    /// Yeni şifrenin asgari uzunluğu; sunucudaki kuralın (AdminCredentialsManager) aynısı.
-    private static let minPasswordLength = 10
-
-    /// Mağaza kayıtlarındaki (App Store, Play) gizlilik politikasının aynısı.
-    ///
-    /// NEDEN SABİT, sunucu adresinden türetilmiyor: giriş ekranında sunucu adresi değiştirilebiliyor
-    /// (yerel deneme sunucusu gibi), ama politika her zaman şirketinki. İki mağaza da politikanın
-    /// uygulamanın İÇİNDEN de açılabilmesini istiyor; yoksa inceleme reddediyor.
-    private static let privacyPolicyURL = URL(string: "https://cheto.ai/privacy")!
+    /// Bağlama sayfalarına giden yollar; sunucu yalnızca bunlara web oturumu açıyor (WEB_PATHS).
+    private enum ConnectPath {
+        static let instagram = "/portal/connect/instagram"
+        static let whatsapp = "/portal/connect/whatsapp"
+        static let messenger = "/portal/connect/messenger"
+    }
 
     private let settings = ServiceLocator.settings!
     private let repository = ServiceLocator.repository!
+    private let account = ServiceLocator.account!
 
-    @State private var changing = false
-    @State private var current = ""
-    @State private var new = ""
-    @State private var repeatNew = ""
-    @State private var busy = false
-    @State private var message: String?
-    @State private var messageIsError = false
     @State private var confirmLogout = false
+    /// Bağlama sayfası hazırlanırken o kanalın yolu (satırında dönen çark).
+    @State private var opening: String?
+    @State private var message: String?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
-    private var mismatch: Bool { !repeatNew.isEmpty && new != repeatNew }
-    private var canSubmit: Bool {
-        !busy && !current.isEmpty && new.count >= Self.minPasswordLength && new == repeatNew
-    }
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
@@ -96,10 +90,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    LabeledContent(Strings.settingsUser, value: settings.adminUsername)
-                    LabeledContent(Strings.settingsInstagram, value: "@\(settings.igUsername)")
-                }
+                accountSection
+
+                channelsSection
 
                 watermarkSection
 
@@ -110,55 +103,14 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    if !changing {
-                        Button(Strings.settingsChangePassword) {
-                            changing = true
-                            message = nil
-                        }
-                        .accessibilityIdentifier("changePasswordButton")
-                    } else {
-                        SecureField(Strings.settingsCurrentPassword, text: $current)
-                            .textContentType(.password)
-                            .accessibilityIdentifier("currentPassword")
-                        SecureField(Strings.settingsNewPassword, text: $new)
-                            .textContentType(.newPassword)
-                            .accessibilityIdentifier("newPassword")
-                        SecureField(Strings.settingsRepeatPassword, text: $repeatNew)
-                            .textContentType(.newPassword)
-                            .accessibilityIdentifier("repeatPassword")
-                        if mismatch {
-                            Text(Strings.settingsPasswordMismatch)
-                                .font(.footnote)
-                                .foregroundStyle(.red)
-                        }
-                        HStack {
-                            Button(Strings.cancel, role: .cancel) {
-                                changing = false
-                                current = ""; new = ""; repeatNew = ""
-                            }
-                            .disabled(busy)
-                            Spacer()
-                            Button(Strings.settingsChangePassword) { submit() }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(!canSubmit)
-                                .accessibilityIdentifier("submitPassword")
-                        }
-                    }
-                    if let message {
-                        Text(message)
-                            .foregroundStyle(messageIsError ? Color.red : Color.accentColor)
-                            .accessibilityIdentifier("settingsMessage")
-                    }
-                }
-
-                Section {
                     Button(Strings.logout, role: .destructive) { confirmLogout = true }
                         .accessibilityIdentifier("logoutButton")
                 }
 
                 Section {
-                    Link(Strings.settingsPrivacy, destination: Self.privacyPolicyURL)
+                    Link(Strings.settingsPrivacy, destination: LegalLinks.privacy)
                         .accessibilityIdentifier("privacyPolicyLink")
+                    Link(Strings.termsOfUse, destination: LegalLinks.terms)
                 }
 
                 if !version.isEmpty {
@@ -167,9 +119,16 @@ struct SettingsView: View {
                     }
                 }
             }
-            // Kaydırınca klavye kapanıyor; altta duran düğmelere her zaman erişilebilsin.
-            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(Strings.settings)
+            // Sayfa her açılışta hesabı yeniden okuyor: kanal bağlama oturumu kapatılmış olabilir,
+            // abonelik mağazada değişmiş olabilir.
+            .task { account.refresh() }
+            .overlay { ToastView(message: $message) }
+            .onChange(of: account.notice) { _, notice in
+                guard let notice else { return }
+                message = notice
+                account.notice = nil
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -183,7 +142,7 @@ struct SettingsView: View {
             ) {
                 Button(Strings.logout, role: .destructive) {
                     Task {
-                        await repository.logout()
+                        await account.logout()
                         onLoggedOut()
                     }
                 }
@@ -323,34 +282,118 @@ struct SettingsView: View {
         watermarkStyle = style
         onWatermarkStyle(style)
     }
+}
 
-    private func submit() {
-        // Klavye kapanıyor: açık kalırsa altındaki "Çıkış yap" düğmesine dokunulamıyordu (şifre
-        // alanları kalktığı hâlde klavye yerinde kalıyor).
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
-        )
-        busy = true
-        message = nil
-        Task {
-            defer { busy = false }
-            do {
-                try await repository.changePassword(current: current, new: new)
-                current = ""; new = ""; repeatNew = ""
-                changing = false
-                message = Strings.settingsPasswordChanged
-                messageIsError = false
-            } catch is UnauthorizedError {
-                // Oturum bitti: şifreyi değiştirmenin anlamı kalmadı, giriş ekranına dönülüyor.
-                onSessionLost()
-            } catch let error as PasswordChangeError {
-                message = error.message
-                messageIsError = true
-            } catch {
-                // Ağ yok: şifrenin değişip değişmediği belli değil, ama değişmediğini varsaymak güvenli.
-                message = Strings.settingsPasswordFailed
-                messageIsError = true
+// MARK: - Hesap, abonelik, kanallar
+
+private extension SettingsView {
+
+    var me: Me? { account.me }
+
+    /// Instagram hesabı ve aboneliğin özeti. App Store'da alınmışsa "Aboneliği yönet" Apple'ın abonelik
+    /// sayfasını açıyor (iptal orada); Android'de alınmışsa yalnızca nerede yönetildiği yazıyor.
+    @ViewBuilder
+    var accountSection: some View {
+        Section(Strings.settingsAccount) {
+            let handle = me?.account.igUsername ?? settings.igUsername
+            if !handle.isEmpty {
+                LabeledContent(Strings.settingsInstagram, value: "@\(handle)")
             }
+            if let subscription = me?.subscription {
+                LabeledContent(Strings.settingsSubscription) {
+                    Text(subscriptionText(SubscriptionSummary.of(subscription)))
+                        .multilineTextAlignment(.trailing)
+                }
+                .accessibilityIdentifier("subscriptionStatus")
+                switch subscription.platform {
+                case "apple":
+                    Button(Strings.subscriptionManage) {
+                        Task {
+                            guard let scene = UIApplication.shared.connectedScenes
+                                .compactMap({ $0 as? UIWindowScene }).first else { return }
+                            try? await AppStore.showManageSubscriptions(in: scene)
+                            account.refresh()
+                        }
+                    }
+                case "google":
+                    Text(Strings.subscriptionManageGoogle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                default:
+                    EmptyView()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    var channelsSection: some View {
+        Section {
+            if let channels = me?.channels {
+                channelRow(Strings.channelInstagram, status: channels.ig, path: ConnectPath.instagram)
+                channelRow(Strings.channelWhatsapp, status: channels.wa, path: ConnectPath.whatsapp)
+                channelRow(Strings.channelFacebook, status: channels.fb, path: ConnectPath.messenger)
+            }
+        } header: {
+            Text(Strings.settingsChannels)
+        } footer: {
+            Text(Strings.settingsChannelsHint)
+        }
+    }
+
+    func channelRow(_ name: String, status: String, path: String) -> some View {
+        HStack {
+            Text(name)
+            Spacer()
+            if status == "connected" {
+                Label(Strings.channelConnected, systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Color.accentColor)
+            } else if opening == path {
+                ProgressView()
+            } else {
+                Button(status == "expired" ? Strings.channelReconnect : Strings.channelConnect) {
+                    connect(path)
+                }
+                .accessibilityIdentifier("connect\(name)")
+            }
+        }
+    }
+
+    func connect(_ path: String) {
+        guard opening == nil else { return }
+        opening = path
+        Task {
+            defer { opening = nil }
+            do {
+                let url = try await repository.webSession(path: path)
+                let callback = try await webAuthenticationSession.authenticate(
+                    using: url,
+                    callback: .customScheme(DeepLinks.scheme),
+                    preferredBrowserSession: .shared,
+                    additionalHeaderFields: [:]
+                )
+                if let link = DeepLinks.parse(callback) { await account.handle(link) }
+            } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+                // Kişi sayfayı kapattı; yine de bağlanmış olabilir.
+                account.refresh()
+            } catch is UnauthorizedError {
+                onSessionLost()
+            } catch {
+                message = Strings.channelOpenFailed
+            }
+        }
+    }
+
+    func subscriptionText(_ summary: SubscriptionSummary) -> String {
+        switch summary {
+        case .managed: Strings.subscriptionManaged
+        case .demo: Strings.subscriptionDemo
+        case .trial(let endsAt, let renews):
+            renews ? Strings.subscriptionTrialRenews(formatDate(endsAt)) : Strings.subscriptionTrialEnds(formatDate(endsAt))
+        case .renews(let at): Strings.subscriptionRenews(formatDate(at))
+        case .ends(let at): Strings.subscriptionEnds(formatDate(at))
+        case .paymentIssue: Strings.subscriptionPaymentIssue
+        case .inactive: Strings.subscriptionInactive
         }
     }
 }

@@ -8,21 +8,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -50,15 +51,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.ServiceLocator
-import com.dmrandevu.gallery.data.PasswordChangeException
+import com.dmrandevu.gallery.billing.PlayBilling
+import com.dmrandevu.gallery.data.AccountState
+import com.dmrandevu.gallery.data.Me
+import com.dmrandevu.gallery.data.SubscriptionSummary
 import com.dmrandevu.gallery.data.UnauthorizedException
 import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
@@ -67,20 +70,9 @@ import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
 import com.dmrandevu.gallery.media.watermark.WatermarkStyle
 import kotlinx.coroutines.launch
 
-/** Yeni şifrenin asgari uzunluğu; sunucudaki kuralın (AdminCredentialsManager) aynısı. */
-private const val MIN_PASSWORD_LENGTH = 10
-
 /**
- * Mağaza kayıtlarındaki (Play, App Store) gizlilik politikasının aynısı.
- *
- * NEDEN SABİT, sunucu adresinden türetilmiyor: giriş ekranında sunucu adresi değiştirilebiliyor
- * (yerel deneme sunucusu gibi), ama politika her zaman şirketinki. İki mağaza da politikanın
- * uygulamanın İÇİNDEN de açılabilmesini istiyor; yoksa inceleme reddediyor.
- */
-private const val PRIVACY_POLICY_URL = "https://cheto.ai/privacy"
-
-/**
- * Ayarlar: hesap bilgisi, filigranın biçimi, şifre değiştirme, çıkış, gizlilik politikası ve sürüm.
+ * Ayarlar: hesap ve abonelik, kanallar (WhatsApp, Messenger), filigranın biçimi, altyazı, çıkış,
+ * gizlilik politikası ve sürüm.
  *
  * FİLİGRAN: açıp kapatmak videonun yanındaki düğmede kalıyor (her video için düşünülen bir şey);
  * rengi ve yeri ise bir kere seçilip unutulan bir şey olduğu için burada. Seçim ViewModel
@@ -89,17 +81,19 @@ private const val PRIVACY_POLICY_URL = "https://cheto.ai/privacy"
  * NEDEN ALT SAYFA: uygulamanın başka hiçbir ayar ekranı yok, ve tek amacı videoları gezmek olan
  * bir ekranın üstüne tam sayfa bir ekran eklemek gezinmeyi bozardı. Başlıktaki dişli açıyor.
  *
- * ŞİFRE: kişi yalnızca KENDİ şifresini değiştiriyor (sunucu hangi şifre olduğunu oturumdan
- * biliyor). Başarıda alanlar boşalıyor ve şifre hiçbir yerde saklanmıyor. Bir 401, kişinin kendi
- * oturumunun bittiği anlamına geliyor ve giriş ekranına dönülüyor; "mevcut şifre yanlış" ise
- * sunucudan 400 ile geliyor ve burada metniyle görünüyor.
+ * KANALLAR: Instagram girişle geliyor; WhatsApp ve Messenger'ı bağlamak Meta'nın kendi sayfalarında
+ * (Embedded Signup, Facebook girişi) yapılıyor ve onlar bir uygulama ekranına sığmıyor. Sunucu tek
+ * kullanımlık bir web oturumu açıyor, sayfa tarayıcı sekmesinde açılıyor, bitince sunucu
+ * `ai.cheto.gallery://return?msg=…` ile buraya dönüyor ve satırlar yenileniyor.
  *
- * ÇIKIŞ: önce sorulur, çünkü yanlışlıkla dokunulabilir ve geri dönüşü yeniden şifre girmektir.
+ * ÇIKIŞ: önce sorulur, çünkü yanlışlıkla dokunulabilir ve geri dönüşü yeniden Instagram girişidir.
  * [onLoggedOut] çağrıldığında oturum zaten kapanmış olur.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun SettingsSheet(
+    toaster: Toaster,
     watermarkOn: Boolean,
     watermarkStyle: WatermarkStyle,
     onWatermarkStyle: (WatermarkStyle) -> Unit,
@@ -111,14 +105,20 @@ fun SettingsSheet(
     publishSection: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit,
     onLoggedOut: () -> Unit,
-    onSessionLost: () -> Unit
+    @Suppress("UNUSED_PARAMETER") onSessionLost: () -> Unit
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val settings = ServiceLocator.settings
-    val repository = ServiceLocator.repository
+    val account = ServiceLocator.account
+
+    val accountState by account.state.collectAsStateWithLifecycle()
+    val me = (accountState as? AccountState.Ready)?.me
+    // Sayfa her açılışta hesabı yeniden okuyor: kanal bağlama sekmesi uygulamaya dönmeden
+    // kapatılmış olabilir, abonelik mağazada değişmiş olabilir.
+    LaunchedEffect(Unit) { account.refresh() }
 
     val version = remember(context) {
         runCatching {
@@ -126,176 +126,85 @@ fun SettingsSheet(
         }.getOrNull().orEmpty()
     }
 
-    var changing by remember { mutableStateOf(false) }
-    var current by remember { mutableStateOf("") }
-    var new by remember { mutableStateOf("") }
-    var repeat by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
 
     // Sayfa açılınca bir kez: arkadaki videonun o anki karesi. Gelene kadar önizleme düz zeminde.
     var previewFrame by remember { mutableStateOf<PreviewFrame?>(null) }
     LaunchedEffect(Unit) { previewFrame = loadPreviewFrame() }
 
-    val mismatch = repeat.isNotEmpty() && new != repeat
-    val canSubmit = !busy && current.isNotEmpty() && new.length >= MIN_PASSWORD_LENGTH && new == repeat
-
-    val changedText = stringResource(R.string.settings_password_changed)
-    val failedText = stringResource(R.string.settings_password_failed)
-
-    fun submit() {
-        busy = true
-        message = null
-        scope.launch {
-            try {
-                repository.changePassword(current, new)
-                current = ""; new = ""; repeat = ""
-                changing = false
-                message = changedText
-                messageIsError = false
-            } catch (e: UnauthorizedException) {
-                // Oturum bitti: şifreyi değiştirmenin anlamı kalmadı, giriş ekranına dönülüyor.
-                onSessionLost()
-            } catch (e: PasswordChangeException) {
-                message = e.message ?: failedText
-                messageIsError = true
-            } catch (e: Exception) {
-                // Ağ yok: şifrenin değişip değişmediği belli değil, ama değişmediğini varsaymak güvenli.
-                message = failedText
-                messageIsError = true
-            } finally {
-                busy = false
-            }
-        }
-    }
-
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                // Klavye açılınca alanlar ve düğme ekranda kalıyor (bkz. CaptionSheet).
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.settings),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+        Box(Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 32.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
 
-            InfoRow(stringResource(R.string.settings_user), settings.adminUsername)
-            InfoRow(stringResource(R.string.settings_instagram), "@${settings.igUsername}")
+                AccountSection(me = me, fallbackHandle = settings.igUsername, toaster = toaster)
 
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-
-            WatermarkSection(
-                handle = settings.igUsername,
-                on = watermarkOn,
-                style = watermarkStyle,
-                frame = previewFrame,
-                onStyle = onWatermarkStyle
-            )
-
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-
-            SubtitleSection(
-                on = subtitlesOn,
-                style = subtitleStyle,
-                frame = previewFrame,
-                onStyle = onSubtitleStyle
-            )
-
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-
-            if (publishSection != null) {
-                publishSection()
                 HorizontalDivider(Modifier.padding(vertical = 16.dp))
-            }
 
-            if (!changing) {
+                ChannelsSection(me = me, toaster = toaster)
+
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+                WatermarkSection(
+                    handle = settings.igUsername,
+                    on = watermarkOn,
+                    style = watermarkStyle,
+                    frame = previewFrame,
+                    onStyle = onWatermarkStyle
+                )
+
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+                SubtitleSection(
+                    on = subtitlesOn,
+                    style = subtitleStyle,
+                    frame = previewFrame,
+                    onStyle = onSubtitleStyle
+                )
+
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+                if (publishSection != null) {
+                    publishSection()
+                    HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                }
+
                 OutlinedButton(
-                    onClick = { changing = true; message = null },
+                    onClick = { confirmLogout = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(R.string.settings_change_password))
+                    Text(stringResource(R.string.logout))
                 }
-            } else {
-                Text(
-                    text = stringResource(R.string.settings_change_password),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                PasswordField(current, { current = it }, R.string.settings_current_password)
-                PasswordField(new, { new = it }, R.string.settings_new_password)
-                PasswordField(
-                    value = repeat,
-                    onChange = { repeat = it },
-                    label = R.string.settings_repeat_password,
-                    isError = mismatch
-                )
-                if (mismatch) {
+
+                Row(Modifier.padding(top = 8.dp)) {
+                    TextButton(onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) }) {
+                        Text(stringResource(R.string.settings_privacy))
+                    }
+                    TextButton(onClick = { uriHandler.openUri(TERMS_OF_USE_URL) }) {
+                        Text(stringResource(R.string.terms_of_use))
+                    }
+                }
+
+                if (version.isNotEmpty()) {
                     Text(
-                        text = stringResource(R.string.settings_password_mismatch),
-                        color = MaterialTheme.colorScheme.error,
+                        text = "${stringResource(R.string.settings_version)} $version",
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 16.dp)
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TextButton(
-                        onClick = { changing = false; current = ""; new = ""; repeat = "" },
-                        enabled = !busy
-                    ) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                    Button(onClick = ::submit, enabled = canSubmit, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.settings_change_password))
-                    }
-                }
             }
-
-            message?.let {
-                Text(
-                    text = it,
-                    color = if (messageIsError) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
-
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-
-            OutlinedButton(
-                onClick = { confirmLogout = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.logout))
-            }
-
-            TextButton(
-                onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
-                modifier = Modifier.padding(top = 8.dp)
-            ) {
-                Text(stringResource(R.string.settings_privacy))
-            }
-
-            if (version.isNotEmpty()) {
-                Text(
-                    text = "${stringResource(R.string.settings_version)} $version",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 16.dp)
-                )
-            }
+            ToastHost(toaster)
         }
     }
 
@@ -308,7 +217,7 @@ fun SettingsSheet(
                 TextButton(onClick = {
                     confirmLogout = false
                     scope.launch {
-                        repository.logout()
+                        account.logout()
                         onLoggedOut()
                     }
                 }) {
@@ -321,6 +230,137 @@ fun SettingsSheet(
                 }
             }
         )
+    }
+}
+
+/**
+ * Instagram hesabı ve aboneliğin özeti. Play'de alınmışsa "Aboneliği yönet" Play'in abonelik
+ * sayfasını açıyor (iptal orada); iPhone'da alınmışsa yalnızca nerede yönetildiği yazıyor.
+ */
+@Composable
+private fun AccountSection(me: Me?, fallbackHandle: String, toaster: Toaster) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val handle = me?.account?.igUsername ?: fallbackHandle
+
+    Text(stringResource(R.string.settings_account), style = MaterialTheme.typography.titleSmall)
+    if (handle.isNotBlank()) InfoRow(stringResource(R.string.settings_instagram), "@$handle")
+
+    val subscription = me?.subscription ?: return
+    InfoRow(stringResource(R.string.settings_subscription), "")
+    Text(
+        text = subscriptionText(SubscriptionSummary.of(subscription)),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(bottom = 4.dp)
+    )
+    when (subscription.platform) {
+        "google" -> OutlinedButton(
+            onClick = {
+                runCatching { uriHandler.openUri(PlayBilling.manageUrl(context.packageName)) }
+                    .onFailure { toaster.show(R.string.paywall_store_unavailable) }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+        ) { Text(stringResource(R.string.subscription_manage)) }
+
+        "apple" -> Text(
+            text = stringResource(R.string.subscription_manage_apple),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun subscriptionText(summary: SubscriptionSummary): String = when (summary) {
+    SubscriptionSummary.Managed -> stringResource(R.string.subscription_managed)
+    SubscriptionSummary.Demo -> stringResource(R.string.subscription_demo)
+    is SubscriptionSummary.Trial -> stringResource(
+        if (summary.renews) R.string.subscription_trial_renews else R.string.subscription_trial_ends,
+        formatDate(summary.endsAt)
+    )
+    is SubscriptionSummary.Renews -> stringResource(R.string.subscription_renews, formatDate(summary.at))
+    is SubscriptionSummary.Ends -> stringResource(R.string.subscription_ends, formatDate(summary.at))
+    is SubscriptionSummary.PaymentIssue -> stringResource(R.string.subscription_payment_issue)
+    SubscriptionSummary.Inactive -> stringResource(R.string.subscription_inactive)
+}
+
+/** Bağlama sayfalarına giden yollar; sunucu yalnızca bunlara web oturumu açıyor (WEB_PATHS). */
+private const val CONNECT_INSTAGRAM = "/portal/connect/instagram"
+private const val CONNECT_WHATSAPP = "/portal/connect/whatsapp"
+private const val CONNECT_MESSENGER = "/portal/connect/messenger"
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun ChannelsSection(me: Me?, toaster: Toaster) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var opening by remember { mutableStateOf<String?>(null) }
+
+    fun connect(path: String) {
+        if (opening != null) return
+        opening = path
+        scope.launch {
+            try {
+                val url = ServiceLocator.repository.webSession(path)
+                if (!openInBrowser(context, url)) toaster.show(R.string.channel_open_failed, long = true)
+            } catch (e: UnauthorizedException) {
+                // Ağ ara katmanı anahtarı zaten sildi; ekran girişe dönüyor.
+            } catch (e: Exception) {
+                toaster.show(R.string.channel_open_failed, long = true)
+            } finally {
+                opening = null
+            }
+        }
+    }
+
+    Text(stringResource(R.string.settings_channels), style = MaterialTheme.typography.titleSmall)
+    Text(
+        text = stringResource(R.string.settings_channels_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+    )
+    val channels = me?.channels ?: return
+    ChannelRow(R.string.channel_instagram, channels.ig, busy = opening == CONNECT_INSTAGRAM) { connect(CONNECT_INSTAGRAM) }
+    ChannelRow(R.string.channel_whatsapp, channels.wa, busy = opening == CONNECT_WHATSAPP) { connect(CONNECT_WHATSAPP) }
+    ChannelRow(R.string.channel_facebook, channels.fb, busy = opening == CONNECT_MESSENGER) { connect(CONNECT_MESSENGER) }
+}
+
+@Composable
+private fun ChannelRow(name: Int, status: String, busy: Boolean, onConnect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(name), style = MaterialTheme.typography.bodyLarge)
+        when {
+            status == "connected" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.channel_connected),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 6.dp)
+                )
+            }
+
+            busy -> CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+
+            else -> TextButton(onClick = onConnect) {
+                Text(
+                    stringResource(if (status == "expired") R.string.channel_reconnect else R.string.channel_connect)
+                )
+            }
+        }
     }
 }
 
@@ -563,25 +603,4 @@ private fun InfoRow(label: String, value: String) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge)
     }
-}
-
-@Composable
-private fun PasswordField(
-    value: String,
-    onChange: (String) -> Unit,
-    label: Int,
-    isError: Boolean = false
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(stringResource(label)) },
-        singleLine = true,
-        isError = isError,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp)
-    )
 }

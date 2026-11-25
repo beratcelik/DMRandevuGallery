@@ -10,7 +10,8 @@ Cheto Gallery (store id `ai.cheto.gallery`, code namespace `com.dmrandevu.galler
 
 - **Moving forward to a different customer deletes the customer you left.** About 5 s after the feed settles on another customer's video, the app calls `DELETE /admin/conversation/:salonId/:clientId` (decided by `onSettled` in `ui/FeedPages.kt` / `UI/FeedPages.swift`). That erases the whole conversation from the server's Redis, and only a server backup can bring it back. The delete sends `seenUntil` (the customer's `lastCustomerAt` as loaded), and the server refuses it with a 409 if the customer wrote since. That protects new messages, not the conversation you swiped past. When you drive a phone or emulator against a real server (`adb shell input swipe`, UI tests), only swipe between videos of the same customer. Taps, long-presses and screenshots are safe.
 - On the `trafik_cezasi` account, a right swipe on an Instagram video **reports it as a traffic violation to real officers**, after a 3 s undo window.
-- `SettingsUITests` changes the password and signs out. It skips itself unless `DMRANDEVU_MOCK_SERVER` points at a local or private-network address. Keep that guard.
+- `SettingsUITests` signs out and switches accounts. It skips itself unless `DMRANDEVU_MOCK_SERVER` points at a local or private-network address. Keep that guard.
+- Don't install a build on someone's phone that talks to a server without the `/api/gallery/v1` routes (server branch `feat/gallery-instagram`): sign-in is Instagram-only, so the installed app cannot sign in there and its old session is dropped.
 
 ## Commands
 
@@ -25,7 +26,8 @@ Cheto Gallery (store id `ai.cheto.gallery`, code namespace `com.dmrandevu.galler
 ./gradlew :app:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=com.dmrandevu.gallery.media.censor.CensorAudioExportTest
 ./gradlew :app:bundleRelease        # signed only if ~/.cheto-signing/keystore.properties exists
-adb reverse tcp:3111 tcp:3111       # then use http://127.0.0.1:3111 as the server address
+adb reverse tcp:3111 tcp:3111       # debug builds only; release always uses https://cheto.ai
+adb shell am start -n ai.cheto.gallery/com.dmrandevu.gallery.MainActivity --es server http://127.0.0.1:3111
 ```
 
 Instrumented tests in `app/src/androidTest` need clips pushed by hand to `/data/local/tmp/` (customer videos are not committed). The README's "Tests" section has the file names. Raise `versionCode` in `app/build.gradle.kts` for every Play upload. Store texts and graphics are in `store/android/`.
@@ -45,8 +47,8 @@ xcodebuild test -project ios/DMRandevuGaleri.xcodeproj -scheme DMRandevuGaleri \
 - The Xcode project uses file-system-synchronized groups. A new `.swift` file under `ios/DMRandevuGaleri/` is picked up automatically, with no `project.pbxproj` edit needed.
 - Test environment variables:
   - `DMRANDEVU_SAMPLE_VIDEO`: a clip for `VideoExportTests`. The face case runs on a device only.
-  - `DMRANDEVU_USER`, `DMRANDEVU_PASS`, `DMRANDEVU_ACCOUNT`: sign-in details for `GalleryUITests`.
-  - `DMRANDEVU_MOCK_SERVER`: the local stand-in server for `SettingsUITests`.
+  - `DMRANDEVU_USER`, `DMRANDEVU_PASS`: the review demo account for `GalleryUITests` (the hidden login behind a long press on the logo; Instagram sign-in cannot be driven by a test).
+  - `DMRANDEVU_MOCK_SERVER`: the local stand-in server for `SettingsUITests` and `PublishUITests`, handed to the app as the `-debug_server` launch argument (debug builds only).
 - Run UI tests in the simulator unless the phone is unlocked and awake.
 
 ## Architecture
@@ -61,9 +63,12 @@ A behaviour change normally lands in **both platforms in the same commit**, toge
 
 The paths below are Android paths. iOS mirrors them under `ios/DMRandevuGaleri/`.
 
-- **`ServiceLocator`** holds hand-rolled singletons; there is no DI framework. `MainActivity` switches between Login and Gallery based on the resolved Instagram id; there is no navigation library.
+- **`ServiceLocator`** holds hand-rolled singletons; there is no DI framework. `MainActivity` draws login, paywall or gallery from `AccountSession.state` (`AccountState`, routed by the pure `AccountGate`); there is no navigation library.
 - **`data/`**:
-  - `GalleryRepository` talks to DMRandevu's `/admin/*` endpoints with a persisted session cookie. The OkHttp client sets an explicit User-Agent because the login route rejects bot-like ones.
+  - Sign-in is Instagram only (PKCE, `Pkce` + `DeepLinks` + `SessionStore`), through `/api/gallery/v1` on `https://cheto.ai`; the server address is fixed (a debug-only override exists). The token rides as `Authorization: Bearer` from the OkHttp interceptor (only to our host; 401 signs out, 402 re-checks the subscription), and on iOS as the `cheto_gallery` cookie.
+  - `AccountSession` owns sign-in, the account (`/me`: channels, subscription) and sign-out. It is app-scoped, not a ViewModel, because sign-out clears every ViewModel.
+  - The app is a monthly subscription tied to the Instagram account and verified by the server (`billing/PlayBilling`, iOS `Billing/StoreBilling`). The server decides `entitled`; the phone never settles a purchase before the server has.
+  - `GalleryRepository` talks to the `/admin/*` gallery routes, which the server opens to the token for that one Instagram account. The OkHttp client sets an explicit User-Agent because the server rejects bot-like ones.
   - `IhbarRepository` calls `/admin/ihbar/*`, and the server forwards those calls to Trafik İhbar. The phone holds no İhbar address or token.
   - `IhbarAccount` limits the decision axis to `trafik_cezasi`, and only for Instagram-channel videos.
 - **`ui/`**:

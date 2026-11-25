@@ -1,13 +1,17 @@
 import XCTest
 
-/// Ayarlar: dişli, şifre değiştirme, çıkış ve ikinci bir hesapla giriş.
+/// Ayarlar: dişli, hesap ve abonelik, kanallar, çıkış ve ikinci bir hesapla giriş.
 ///
 /// YALNIZCA YEREL BİR SAHTE SUNUCUYA KARŞI KOŞUYOR. `DMRANDEVU_MOCK_SERVER` (örn.
 /// `http://127.0.0.1:3111`, gerçek bir telefonda Mac'in yerel ağ adresi) verilmezse ya da adres
-/// yerel/özel ağ değilse test atlanıyor, yani üretime bağlanamaz: bu test şifre değiştiriyor, çıkış yapıyor ve hesap değiştiriyor, ve gerçek bir
-/// hesapta bunların hiçbiri "deneme" sayılmaz. Sahte sunucu iki hesap taşıyor (`demo_hesap` ve
-/// `demo_hesap2`, farklı müşterilerle), her giriş bilgisini kabul ediyor ve mevcut şifre olarak
-/// `demo` bekliyor. Gerçek müşteri verisi yok.
+/// yerel/özel ağ değilse test atlanıyor, yani üretime bağlanamaz: bu test çıkış yapıyor ve hesap
+/// değiştiriyor, ve gerçek bir hesapta bunlar "deneme" sayılmaz. Uygulama sahte sunucuya
+/// `-debug_server` başlatma argümanıyla bağlanıyor (yalnızca hata ayıklama yapısında).
+///
+/// Sahte sunucu iki hesap taşıyor (`demo_hesap` ve `demo_hesap2`, farklı müşterilerle). Gizli demo
+/// girişini (`POST /api/gallery/v1/auth/password`) her şifreyle kabul ediyor ve kullanıcı adını
+/// Instagram hesap adı sayıyor; `/api/gallery/v1/me` abonelikli bir hesap ve WhatsApp'ı bağlı
+/// olmayan kanallar döndürüyor. Gerçek müşteri verisi yok.
 ///
 /// NEDEN BİRLİKTE BİR TEST: hesap değiştirme tek başına bir hata saklıyordu. Çıkıp başka hesapla
 /// girildiğinde galeri, önceki kişinin müşterilerini gösterebilirdi; bu yüzden son adım ikinci
@@ -15,7 +19,6 @@ import XCTest
 final class SettingsUITests: XCTestCase {
 
     private var app: XCUIApplication!
-    private var server = ""
 
     // SENKRON setUp: asenkron olan, kesme izleyicisinin ihtiyaç duyduğu "geçerli test bağlamı"nı
     // taşımıyor (gerçek telefonda "Current context must not be nil" ile düşüyordu).
@@ -27,7 +30,6 @@ final class SettingsUITests: XCTestCase {
               Self.isLocalHost(host) else {
             throw XCTSkip("DMRANDEVU_MOCK_SERVER must point at a local stand-in server (127.0.0.1 or a private LAN address)")
         }
-        server = configured
 
         // Gerçek bir telefon, yerel ağdaki bir adrese ilk bağlandığında "yerel ağı bulmasına izin ver"
         // diye soruyor; simülatör sormuyor. Soru testi durdurmasın.
@@ -40,11 +42,12 @@ final class SettingsUITests: XCTestCase {
         }
 
         app = XCUIApplication()
+        app.launchArguments += ["-debug_server", configured]
         app.launch()
     }
 
     @MainActor
-    func testSettingsPasswordLogoutAndSwitchingAccounts() throws {
+    func testSettingsLogoutAndSwitchingAccounts() throws {
         // ── 1. Birinci hesapla giriş ────────────────────────────────────────────
         signIn(account: "demo_hesap")
         dismissTourIfShown()
@@ -66,24 +69,14 @@ final class SettingsUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(shown.exists, "the signed-in account is not shown")
 
-        // ── 3. Yanlış mevcut şifre: reddediliyor ve oturum açık kalıyor ────────
-        app.buttons["changePasswordButton"].tap()
-        fill("currentPassword", with: "yanlis-sifre")
-        fill("newPassword", with: "yeni-sifre-123")
-        fill("repeatPassword", with: "yeni-sifre-123")
-        app.buttons["submitPassword"].tap()
+        // ── 3. Abonelik ve kanallar ────────────────────────────────────────────
         XCTAssertTrue(
-            app.staticTexts["Mevcut şifre yanlış."].waitForExistence(timeout: 10),
-            "a wrong current password was not reported"
+            app.descendants(matching: .any)["subscriptionStatus"].waitForExistence(timeout: 10),
+            "the subscription is not shown"
         )
-        XCTAssertTrue(app.navigationBars["Ayarlar"].exists, "a wrong password threw the person out")
-
-        // ── 4. Doğru mevcut şifre: değişiyor ───────────────────────────────────
-        replace("currentPassword", with: "demo")
-        app.buttons["submitPassword"].tap()
         XCTAssertTrue(
-            app.staticTexts["Şifre değişti"].waitForExistence(timeout: 10),
-            "the password change was not confirmed"
+            scrollTo(app.buttons["connectWhatsApp"]),
+            "WhatsApp cannot be connected from settings"
         )
 
         // ── 5. Çıkış ───────────────────────────────────────────────────────────
@@ -104,7 +97,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the confirmation's sign-out button is missing")
         confirm.tap()
         XCTAssertTrue(
-            app.secureTextFields["loginPassword"].waitForExistence(timeout: 15),
+            app.buttons["loginInstagram"].waitForExistence(timeout: 15),
             "signing out did not return to the login screen"
         )
 
@@ -157,18 +150,28 @@ final class SettingsUITests: XCTestCase {
         return false
     }
 
+    /// Gizli demo girişi (logoya uzun basınca); sahte sunucu kullanıcı adını hesap adı sayıyor.
     @MainActor
     private func signIn(account: String) {
-        let password = app.secureTextFields["loginPassword"]
-        XCTAssertTrue(password.waitForExistence(timeout: 15), "the login screen is not showing")
-        replace(app.textFields["loginServer"], with: server)
-        replace(app.textFields["loginUsername"], with: "demo")
-        replace(password, with: "demo")
-        replace(app.textFields["loginAccount"], with: account)
-        app.buttons["loginSubmit"].tap()
+        let logo = app.descendants(matching: .any)["loginLogo"]
+        XCTAssertTrue(logo.waitForExistence(timeout: 15), "the login screen is not showing")
+        logo.press(forDuration: 1.2)
+        replace(app.textFields["demoUsername"], with: account)
+        replace(app.secureTextFields["demoPassword"], with: "demo")
+        app.buttons["demoSubmit"].tap()
         // Bir sistem uyarısı (yerel ağ izni) çıktıysa kesme izleyicisi ancak bir etkileşimde
         // devreye giriyor; ekranın üst orta kısmına zararsız tek bir dokunuş.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+    }
+
+    /// Form listesinde öğe görünene kadar yukarı kaydırır.
+    @MainActor
+    private func scrollTo(_ element: XCUIElement) -> Bool {
+        for _ in 0..<8 {
+            if element.exists && element.isHittable { return true }
+            app.swipeUp()
+        }
+        return element.exists
     }
 
     /// Varsa tanıtımı kapatır (kurulum başına bir kez çıkar, ve altına dokunuş geçirmez).
@@ -176,25 +179,6 @@ final class SettingsUITests: XCTestCase {
     private func dismissTourIfShown() {
         let done = app.buttons["Anladım"]
         if done.waitForExistence(timeout: 20) { done.tap() }
-    }
-
-    @MainActor
-    private func field(_ identifier: String) -> XCUIElement {
-        let secure = app.secureTextFields[identifier]
-        return secure.exists ? secure : app.textFields[identifier]
-    }
-
-    @MainActor
-    private func fill(_ identifier: String, with text: String) {
-        let element = field(identifier)
-        XCTAssertTrue(element.waitForExistence(timeout: 5), "\(identifier) is missing")
-        element.tap()
-        element.typeText(text)
-    }
-
-    @MainActor
-    private func replace(_ identifier: String, with text: String) {
-        replace(field(identifier), with: text)
     }
 
     /// Alanın içindekini siler ve yenisini yazar. Gizli alanın değeri noktalardan oluşuyor; noktaların

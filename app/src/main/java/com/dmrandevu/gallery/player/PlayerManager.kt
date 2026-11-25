@@ -84,7 +84,7 @@ class PlayerManager(
     private fun newPlayer(): ExoPlayer =
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(
-                // The shared OkHttp client carries the admin session cookie, which /admin/media-proxy requires.
+                // The shared OkHttp client adds the sign-in token (ServiceLocator), which /admin/media-proxy requires.
                 DefaultMediaSourceFactory(OkHttpDataSource.Factory(okHttpClient))
             )
             .build()
@@ -303,11 +303,15 @@ class PlayerManager(
      * the genuinely expired case. Everything else — a 5xx, a dropped connection, a decoder giving
      * up — says nothing about the video, so it stays retryable instead of being written off as
      * expired for the rest of the session.
+     *
+     * 402 abonelik bitti demek, video değil: ağ ara katmanı (ServiceLocator) hesabı yeniden yoklayıp
+     * ödeme ekranına geçiriyor. Video "süresi dolmuş" diye silinmemeli; abonelik yenilenince oynar.
      */
     private fun classify(error: PlaybackException): PlaybackFailure {
         val status = httpStatus(error) ?: return PlaybackFailure.TRANSIENT
         return when {
             status == 401 -> PlaybackFailure.SESSION_LOST
+            status == 402 -> PlaybackFailure.TRANSIENT
             status in 400..499 -> PlaybackFailure.LINK_DEAD
             else -> PlaybackFailure.TRANSIENT
         }

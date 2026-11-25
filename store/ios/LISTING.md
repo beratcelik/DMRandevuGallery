@@ -28,13 +28,33 @@ tam ekran, tek bir akışta incelemenizi sağlar.
 • Telefona kaydedin, Instagram Hikaye'ye gönderin ya da Reels için hazırlayın.
 • Yapay zekâ ile video için haber metni (caption) üretin.
 
-Uygulama, Cheto hesabınızla çalışır; giriş için size verilen kullanıcı adı ve şifre gerekir.
+Instagram hesabınızla giriş yapın; WhatsApp ve Messenger'ı Ayarlar'dan bağlayın.
+
+Cheto Gallery aylık abonelikle çalışır ve ilk kullanımda ücretsiz deneme süresi sunar. Abonelik Instagram hesabınıza bağlıdır; aynı hesapla hem iPhone'da hem Android'de geçerlidir.
+
+Abonelik iptal edilmedikçe otomatik yenilenir; Ayarlar > Apple Kimliği > Abonelikler'den yönetilebilir. Kullanım koşulları: https://cheto.ai/terms · Gizlilik: https://cheto.ai/privacy
 
 **Support URL**: `https://cheto.ai` · **Privacy policy URL**: `https://cheto.ai/privacy`
 (cheto.ai is the same server as dmrandevu.com; both pages answer 200, and the privacy page
-carries the contact address). The app signs in to `https://cheto.ai` by default since build 3.
+carries the contact address). The app always talks to `https://cheto.ai`; there is no server
+field any more. **Terms of use (EULA) URL**: `https://cheto.ai/terms`; it has to be in the
+description (above) or set as a custom EULA, because the app sells an auto-renewable subscription.
 
-**Category**: Photo & Video (primary), Business (secondary). **Price**: Free.
+**Category**: Photo & Video (primary), Business (secondary). **Price**: Free to download, with
+the auto-renewable subscription below.
+
+## In-app purchase: the monthly subscription
+
+- *Subscriptions* → group `Cheto Gallery` → product id **`ai.cheto.gallery.monthly`**, 1 month,
+  with an introductory offer of type **Free trial** (for example one week). The id must also be in
+  the server's `GALLERY_PRODUCT_IDS`.
+- *Users and Access → Integrations → In-App Purchase*: make a key; its key id, the issuer id and the
+  `.p8` contents go into the server's `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID` and
+  `APPLE_IAP_PRIVATE_KEY` (server `.env` only, never a tracked file).
+- *App Information → App Store Server Notifications*: production and sandbox URL
+  `https://cheto.ai/api/gallery/v1/billing/apple/notifications` (version 2).
+- The subscription is submitted together with the first build that sells it, and needs its own
+  review screenshot (the paywall).
 
 **Copyright**: `2026 Sitki Berat Celik`
 
@@ -72,7 +92,11 @@ not ask on each build.
 
 ## App Review: sign-in
 
-The app is sign-in only, so App Review needs a username and password. **Never give them a real
+The app signs in with Instagram only, and a reviewer cannot be expected to own an Instagram
+business account. A **hidden demo login** exists for them: a long press on the logo on the login
+screen opens a username/password dialog (server: `POST /api/gallery/v1/auth/password`, enabled by
+`DEMO_LOGIN_*`). The demo account is entitled without a purchase, so the reviewer reaches the
+feed; they can still open the paywall's purchase sheet in the sandbox. **Never give them a real
 account.** The reviewer will swipe through the feed, and:
 
 - moving to another customer **deletes** the customer left behind from the server, five seconds
@@ -85,7 +109,8 @@ Instagram account is a demo one holding generated videos and made-up names, neve
 need to be put back before every submission, or the next reviewer finds an empty feed and rejects
 the app for having no content. Say so in the review notes, in English:
 
-> Sign in with the demo account below. The feed shows videos that a business's customers sent it
+> The app normally signs in with Instagram. For review, long-press the blue logo on the login
+> screen and enter the demo username and password below. The feed shows videos that a business's customers sent it
 > over Instagram, Messenger and WhatsApp. Swipe up for the next video. Moving past a customer's
 > last video removes that customer from the list (this is the intended workflow: reviewed
 > conversations are cleared). The account holds demo data only.

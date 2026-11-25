@@ -20,7 +20,11 @@ tam ekran, tek bir akışta incelemenizi sağlar.
 • Telefona kaydedin, Instagram Hikaye'ye gönderin ya da Reels için hazırlayın.
 • Yapay zekâ ile video için haber metni (caption) üretin.
 
-Uygulama, Cheto hesabınızla çalışır; giriş için size verilen kullanıcı adı ve şifre gerekir.
+Instagram hesabınızla giriş yapın; WhatsApp ve Messenger'ı Ayarlar'dan bağlayın.
+
+Cheto Gallery aylık abonelikle çalışır ve ilk kullanımda ücretsiz deneme süresi sunar. Abonelik Instagram hesabınıza bağlıdır; aynı hesapla hem iPhone'da hem Android'de geçerlidir.
+
+Abonelik iptal edilmedikçe otomatik yenilenir; Google Play > Ödemeler ve abonelikler'den yönetilebilir. Kullanım koşulları: https://cheto.ai/terms
 
 ## Graphics (this folder)
 
@@ -36,16 +40,31 @@ way when they are redone.
 
 ## Play Console checklist (internal testing)
 
-1. *Create app* → name `Cheto Gallery`, default language Turkish, App, Free.
+1. *Create app* → name `Cheto Gallery`, default language Turkish, App, Free (the app is free to
+   install; it sells a subscription).
+   - *Monetize → Subscriptions*: product id **`gallery_monthly`**, one auto-renewing monthly base
+     plan, plus an offer of type **free trial** (for example 7 days, new customers only). The id
+     must also be in the server's `GALLERY_PRODUCT_IDS`. Products can only be made after the first
+     AAB with the Billing library has been uploaded (any track).
+   - *Setup → API access*: a service account with *View financial data* and *Manage orders and
+     subscriptions*; its JSON goes into the server's `GOOGLE_PLAY_SERVICE_ACCOUNT` (server `.env`
+     only).
+   - *Monetization setup → Real-time developer notifications*: a Pub/Sub topic with a push
+     subscription to `https://cheto.ai/api/gallery/v1/billing/google/rtdn?token=<GOOGLE_PLAY_RTDN_TOKEN>`.
+   - *Setup → License testing*: add the team's Google accounts so they can subscribe without being
+     charged.
 2. *Testing → Internal testing → Testers*: add a list with the team's Google account e-mails.
 3. *Create new release* → accept **Play App Signing**, upload `app/build/outputs/bundle/release/app-release.aab`
    (build it with `./gradlew :app:bundleRelease`; it is signed with the upload key, see README).
 4. Fill the declarations Play asks for before it lets a release roll out:
-   - *App access*: login is required. Give Play a test username/password **for a Cheto account that
-     holds no real customer data** (only needed for review, not for internal testing).
-   - *Data safety*: the app sends the user's login and the videos it shows to the Cheto server
-     (cheto.ai, the same server as dmrandevu.com); it keeps the session cookie on the device, not the password. Nothing is sold or
-     shared for ads.
+   - *App access*: login is required. Sign-in is with Instagram; for review there is a hidden demo
+     login: *long-press the blue logo on the login screen* and enter the demo username/password
+     (`DEMO_LOGIN_*` on the server) **for an account that holds no real customer data**. Put those
+     instructions in the access notes.
+   - *Data safety*: the app signs in with Instagram and sends the videos it shows to the Cheto
+     server (cheto.ai, the same server as dmrandevu.com); it keeps a sign-in token on the device,
+     never a password. Purchase history is collected (to tie the subscription to the Instagram
+     account). Nothing is sold or shared for ads.
    - *Privacy policy URL*: `https://cheto.ai/privacy`
    - *Content rating*, *Target audience* (18+), *News app* (no), *Ads* (no).
 5. Roll out. Testers install from the opt-in link shown under *Testers*.

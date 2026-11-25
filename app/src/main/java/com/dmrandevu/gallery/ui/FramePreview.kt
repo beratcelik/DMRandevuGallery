@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import com.dmrandevu.gallery.ServiceLocator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
  * Ekrandaki videonun bir karesi, filtresiz; Ayarlar'daki önizlemelerin (filigran, altyazı) zemini.
@@ -37,20 +36,12 @@ class PreviewFrame(val image: Bitmap, val videoWidth: Int)
  *
  * NEDEN KAYNAKTAN: ekrandaki doku yüzeyinden almak anlık olurdu, ama filigran açıksa o görüntüde
  * eski etiket zaten basılı — önizlemede iki etiket üst üste dururdu. Vekil adres oturuma bağlı,
- * o yüzden çerez ve uygulamanın User-Agent'ı istekle gidiyor.
+ * o yüzden anahtar ve uygulamanın User-Agent'ı istekle gidiyor.
  */
 suspend fun grabPreviewFrame(url: String, positionMs: Long): PreviewFrame? = withContext(Dispatchers.IO) {
     val retriever = MediaMetadataRetriever()
     try {
-        val cookies = ServiceLocator.cookieJar.loadForRequest(url.toHttpUrl())
-            .joinToString("; ") { "${it.name}=${it.value}" }
-        retriever.setDataSource(
-            url,
-            buildMap {
-                put("User-Agent", ServiceLocator.USER_AGENT)
-                if (cookies.isNotEmpty()) put("Cookie", cookies)
-            }
-        )
+        retriever.setDataSource(url, ServiceLocator.authHeaders())
         fun meta(key: Int) = retriever.extractMetadata(key)?.toIntOrNull() ?: 0
         val rotation = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
         val videoWidth = if (rotation % 180 == 0) {

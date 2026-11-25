@@ -7,19 +7,61 @@ enum Strings {
 
     static let appName = "Cheto Gallery"
 
-    // MARK: - Login
+    // MARK: - Giriş (yalnızca Instagram; demo girişi logoya uzun basınca)
 
     static let loginTitle = "Cheto Gallery"
-    static let loginServer = "Sunucu adresi"
+    static let loginTagline = "Instagram, WhatsApp ve Messenger'a gelen videolar tek ekranda."
+    static let loginInstagram = "Instagram ile giriş yap"
+    static let loginInstagramHint =
+        "Videoların geldiği Instagram işletme ya da içerik üreticisi hesabıyla gir. WhatsApp ve Messenger'ı girdikten sonra Ayarlar'dan bağlarsın."
+    static let loginTermsNotice =
+        "Giriş yaparak Kullanım Koşulları'nı ve Gizlilik Politikası'nı kabul etmiş olursun."
+    static let loginErrorNetwork = "Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene."
+    static let loginErrorClosed = "Instagram ile giriş şu an kapalı. Biraz sonra tekrar dene."
+    static let loginErrorExpired = "Giriş yarım kaldı ya da süresi doldu. Tekrar dene."
+    static let loginErrorBadLogin = "Kullanıcı adı ya da şifre yanlış."
+    static let loginErrorNoInstagram = "Bu hesaba bağlı bir Instagram hesabı yok."
+    static let loginDemoTitle = "Demo hesabı"
     static let loginUsername = "Kullanıcı adı"
     static let loginPassword = "Şifre"
-    static let loginAccount = "Instagram hesabı"
-    static let loginSubmit = "Giriş Yap"
-    static let loginFailed = "Giriş başarısız. Bilgileri kontrol edin."
-    static let loginAccountNotFound = "Instagram hesabı bulunamadı"
-    static let loginNetworkError = "Sunucuya ulaşılamadı"
-    static let loginBadServer = "Sunucu adresi geçersiz"
+    static let loginSubmit = "Giriş yap"
     static let checkingSession = "Oturum kontrol ediliyor…"
+    static let unreachableTitle = "Sunucuya ulaşılamadı"
+    static let unreachableBody = "İnternet bağlantını kontrol edip tekrar dene. Oturumun açık kalıyor."
+    static let retry = "Tekrar dene"
+    static let termsOfUse = "Kullanım koşulları"
+
+    // MARK: - Ödeme ekranı (abonelik Instagram hesabına bağlı; Android'de alınan burada da geçerli)
+
+    static let paywallTitle = "Bütün videolar tek ekranda"
+    static func paywallSignedInAs(_ handle: String) -> String { "@\(handle) olarak giriş yaptın" }
+    static let paywallLapsed = "Aboneliğin sona erdi. Videoları görmeye devam etmek için yenile."
+    static let paywallFeatureChannels = "Instagram, WhatsApp ve Messenger'a gelen videolar tek akışta"
+    static let paywallFeatureFilters = "Yüz ve plaka bulanıklaştırma, küfürlere bip"
+    static let paywallFeatureShare = "Altyazı, filigran ve Instagram'a tek dokunuşla paylaşım"
+    static func paywallPriceTrial(_ trial: String, _ price: String, _ unit: String) -> String {
+        "\(trial) ücretsiz, sonra \(price) / \(unit)"
+    }
+    static func paywallPrice(_ price: String, _ unit: String) -> String { "\(price) / \(unit)" }
+    static let paywallStartTrial = "Ücretsiz denemeyi başlat"
+    static let paywallSubscribe = "Abone ol"
+    static let paywallRestore = "Satın alımları geri yükle"
+    static let paywallRenewalNotice =
+        "Abonelik iptal edilmedikçe her dönemin sonunda otomatik yenilenir ve ücret Apple kimliğinden alınır. Deneme süresi bitmeden en az 24 saat önce iptal edersen ücret alınmaz. Ayarlar > Apple Kimliği > Abonelikler bölümünden istediğin zaman iptal edebilirsin. Abonelik Instagram hesabına bağlıdır; aynı hesapla Android'de de geçerlidir."
+    static let paywallLoading = "Abonelik bilgisi yükleniyor…"
+    static let paywallUnavailable = "Abonelik bilgisi yüklenemedi. Biraz sonra tekrar dene."
+    static let paywallSwitchAccount = "Başka hesapla gir"
+    static let paywallPending = "Ödeme onay bekliyor. Onaylanınca abonelik kendiliğinden açılır."
+    static let paywallFailed = "Satın alma tamamlanamadı."
+    static let paywallVerifyFailed =
+        "Ödeme alındı ama henüz doğrulanamadı. Birazdan \"Satın alımları geri yükle\"ye bas."
+    static let paywallNothingToRestore = "Bu Apple kimliğinde Cheto Gallery aboneliği bulunamadı."
+    static let paywallStoreUnavailable = "App Store'a ulaşılamadı."
+    static func periodLength(_ count: Int, _ unit: String) -> String { "\(count) \(unit)" }
+    static let periodDay = "gün"
+    static let periodWeek = "hafta"
+    static let periodMonth = "ay"
+    static let periodYear = "yıl"
 
     // MARK: - Gallery
 
@@ -114,19 +156,32 @@ enum Strings {
 
     // MARK: - Ayarlar
     static let settings = "Ayarlar"
-    static let settingsUser = "Kullanıcı"
+    static let settingsAccount = "Hesap"
     static let settingsInstagram = "Instagram hesabı"
     static let settingsVersion = "Sürüm"
-    static let settingsChangePassword = "Şifreyi değiştir"
-    static let settingsCurrentPassword = "Mevcut şifre"
-    static let settingsNewPassword = "Yeni şifre (en az 10 karakter)"
-    static let settingsRepeatPassword = "Yeni şifre (tekrar)"
-    static let settingsPasswordMismatch = "Yeni şifreler aynı değil"
-    static let settingsPasswordChanged = "Şifre değişti"
-    static let settingsPasswordFailed = "Şifre değiştirilemedi"
     static let logout = "Çıkış yap"
     static let settingsLogoutTitle = "Çıkış yapılsın mı?"
-    static let settingsLogoutBody = "Bu telefondaki oturum kapanır. Başka bir hesapla girebilirsin."
+    static let settingsLogoutBody =
+        "Bu telefondaki oturum kapanır. Aboneliğin hesabında kalır; aynı Instagram hesabıyla yeniden girebilirsin."
+    static let settingsSubscription = "Abonelik"
+    static let subscriptionManaged = "Ücretsiz (yönetilen hesap)"
+    static let subscriptionDemo = "Demo hesabı"
+    static func subscriptionTrialRenews(_ date: String) -> String { "Deneme süresi; \(date) tarihinde ücretli aboneliğe geçer" }
+    static func subscriptionTrialEnds(_ date: String) -> String { "Deneme süresi; \(date) tarihinde biter" }
+    static func subscriptionRenews(_ date: String) -> String { "Etkin; \(date) tarihinde yenilenir" }
+    static func subscriptionEnds(_ date: String) -> String { "İptal edildi; \(date) tarihine kadar açık" }
+    static let subscriptionPaymentIssue = "Ödeme alınamadı. Mağazadan ödeme yöntemini güncelle."
+    static let subscriptionInactive = "Abonelik yok"
+    static let subscriptionManage = "Aboneliği yönet"
+    static let subscriptionManageGoogle = "Android'de alındı; Google Play'den yönetilir."
+    static let settingsChannels = "Kanallar"
+    static let settingsChannelsHint =
+        "Bağlı kanallara gelen videolar galeride görünür. Bağlama sayfası tarayıcıda açılır; bitince uygulamaya dönülür."
+    static let channelInstagram = "Instagram"
+    static let channelConnected = "Bağlı"
+    static let channelConnect = "Bağla"
+    static let channelReconnect = "Yeniden bağla"
+    static let channelOpenFailed = "Bağlantı sayfası açılamadı. Biraz sonra tekrar dene."
     static let settingsPrivacy = "Gizlilik politikası"
     static let settingsWatermark = "Filigran"
     static let settingsWatermarkLook = "Renk"
