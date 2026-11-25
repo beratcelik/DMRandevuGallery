@@ -32,5 +32,25 @@ enum class PlanTier(val id: String) {
                 else -> true
             }
         }
+
+        /**
+         * Burada satılmadığında ödeme ekranının söylediği: aboneliğin nereden geldiği.
+         *
+         * NEDEN AYRI CÜMLELER: web'den gelen abonelik eskiden yalnızca Cheto Profesyonel üyeliği
+         * olabiliyordu. gallery.cheto.ai artık Instagram ve Tüm kanallar planlarını da satıyor ve 7
+         * günlük bir deneme veriyor; bunlara "Cheto Profesyonel planın açık" demek yanlıştı. Cümle web
+         * adresini vermiyor: mağaza kuralları uygulamanın içinden başka bir ödeme yoluna
+         * yönlendirmeyi yasaklıyor.
+         */
+        fun elsewhere(sub: Subscription): Elsewhere = when {
+            sub.source == "managed" -> Elsewhere.MANAGED
+            sub.source == "web" && sub.trial -> Elsewhere.WEB_TRIAL
+            sub.source == "web" && sub.tier == PRO.id -> Elsewhere.CHETO_MEMBERSHIP
+            sub.source == "web" -> Elsewhere.WEB_PLAN
+            else -> Elsewhere.OTHER_STORE
+        }
     }
+
+    /** Bkz. [elsewhere]. */
+    enum class Elsewhere { CHETO_MEMBERSHIP, WEB_PLAN, WEB_TRIAL, MANAGED, OTHER_STORE }
 }

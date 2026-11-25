@@ -34,4 +34,18 @@ final class PlanTierTests: XCTestCase {
         // Demo: inceleme ödeme sayfasını (sanal ortamda) açabilmeli.
         XCTAssertTrue(PlanTier.canBuyHere(Subscription(entitled: true, tier: "channels", source: "demo"), platform: "apple"))
     }
+
+    /// gallery.cheto.ai Instagram ve Tüm kanallar planlarını da satıyor ve deneme veriyor: web'den gelen
+    /// her abonelik Cheto Profesyonel üyeliği değil.
+    func testThePaywallSaysWhereTheSubscriptionCameFrom() {
+        func web(_ tier: String, trial: Bool = false) -> Subscription {
+            Subscription(entitled: true, platform: "web", trial: trial, tier: tier, source: "web")
+        }
+        XCTAssertEqual(PlanTier.elsewhere(web("pro")), .chetoMembership)
+        XCTAssertEqual(PlanTier.elsewhere(web("ig")), .webPlan)
+        XCTAssertEqual(PlanTier.elsewhere(web("channels")), .webPlan)
+        XCTAssertEqual(PlanTier.elsewhere(web("channels", trial: true)), .webTrial)
+        XCTAssertEqual(PlanTier.elsewhere(Subscription(entitled: true, tier: "pro", source: "managed")), .managed)
+        XCTAssertEqual(PlanTier.elsewhere(Subscription(entitled: true, platform: "google", tier: "ig", source: "store")), .otherStore)
+    }
 }

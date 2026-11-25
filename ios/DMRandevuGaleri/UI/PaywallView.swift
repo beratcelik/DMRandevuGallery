@@ -79,6 +79,16 @@ private struct PaywallContent: View {
     private static let lapsed: Set<String> = ["expired", "canceled", "revoked", "on_hold", "paused"]
     private static let accent = Color(red: 0x7C / 255, green: 0x8C / 255, blue: 1)
 
+    private static func elsewhereText(_ elsewhere: PlanTier.Elsewhere) -> String {
+        switch elsewhere {
+        case .chetoMembership: Strings.planFromWeb
+        case .webPlan: Strings.planFromWebPlan
+        case .webTrial: Strings.planWebTrial
+        case .managed: Strings.planManaged
+        case .otherStore: Strings.planOtherStoreGoogle
+        }
+    }
+
     private var current: PlanTier? { me.subscription.entitled ? PlanTier.of(me.subscription.tier) : nil }
     private var canBuy: Bool { PlanTier.canBuyHere(me.subscription, platform: "apple") }
     private var tiers: [PlanTier] { PlanTier.allCases.filter { tier in offers.contains { $0.tier == tier } } }
@@ -103,9 +113,7 @@ private struct PaywallContent: View {
                         .padding(.top, 12)
                 }
                 if !canBuy {
-                    Text(me.subscription.source == "web" ? Strings.planFromWeb
-                         : me.subscription.source == "managed" ? Strings.planManaged
-                         : Strings.planOtherStoreGoogle)
+                    Text(Self.elsewhereText(PlanTier.elsewhere(me.subscription)))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.white.opacity(0.85))
                         .padding(.top, 20)

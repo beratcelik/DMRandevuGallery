@@ -176,6 +176,16 @@ discount and per-month figure itself (`SubscriptionOffers.savingsPercent`, iOS `
   asks `galleryBilling.storeProFor`), and a Cheto Profesyonel or Premium paid on the web opens the
   Gallery's pro plan with no store purchase. The app then sells nothing (`PlanTier.canBuyHere`), as
   it does not when the subscription was bought in the other store.
+- **The plans are sold on the web too** (owner, 2026-11-25): customers the owner finds himself sign
+  up on **gallery.cheto.ai** (until that name points at the server, `cheto.ai/gallery`) and pay
+  through Cheto's own checkout, so no store commission is paid on them; people who find the app in
+  a store keep buying there. The web prices are ₺599 / ₺999 a month (yearly ten months), Cheto
+  Profesyonel at its cheto.ai price. A web sign-up gets **7 days of Tüm kanallar** once per
+  Instagram account, with no card. The server reports a web plan or trial as `source: "web"` with
+  its own `tier`, `autoRenew: false` (renewed by hand on the web), and `trial: true` during the
+  trial. The app sells nothing over it, and the paywall says where it came from without naming the
+  web address (`PlanTier.elsewhere`): the stores forbid steering to another way to pay from inside
+  the app. The server will not sell a Gallery plan over a paid Cheto plan, which it would replace.
 - **The assistant** shows in Ayarlar as on or off. Without the pro plan, "Cheto Profesyonel'e geç"
   opens the plan sheet on pro; with it, "Asistanı kur ve aç" opens the portal's settings in the
   browser.

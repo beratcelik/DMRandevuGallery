@@ -60,6 +60,8 @@ enum Strings {
     static let planUpgrade = "Planı yükselt"
     static let planOtherStoreGoogle = "Aboneliğin Google Play'de. Planını Android telefondan değiştirebilirsin."
     static let planFromWeb = "Cheto üyeliğinle Cheto Profesyonel planın açık; burada ayrıca abone olman gerekmiyor."
+    static let planFromWebPlan = "Planın web'den alındı; burada ayrıca abone olman gerekmiyor."
+    static let planWebTrial = "Ücretsiz denemen sürüyor; burada ayrıca abone olman gerekmiyor."
     static let planManaged = "Bu hesap yönetilen bir hesap; bütün planlar açık."
     static let quotaReachedTitle = "Bu ayın video hakkı doldu"
     static func quotaReachedBody(_ limit: Int) -> String {

@@ -44,4 +44,17 @@ class PlanTierTest {
         // Demo: inceleme ödeme sayfasını (sanal ortamda) açabilmeli.
         assertTrue(PlanTier.canBuyHere(Subscription(entitled = true, source = "demo", tier = "channels"), "google"))
     }
+
+    @Test
+    fun `burada satılmadığında ödeme ekranı aboneliğin nereden geldiğini doğru söylüyor`() {
+        // gallery.cheto.ai Instagram ve Tüm kanallar planlarını da satıyor ve deneme veriyor: web'den
+        // gelen her abonelik Cheto Profesyonel üyeliği değil.
+        val web = Subscription(entitled = true, source = "web", platform = "web")
+        assertEquals(PlanTier.Elsewhere.CHETO_MEMBERSHIP, PlanTier.elsewhere(web.copy(tier = "pro")))
+        assertEquals(PlanTier.Elsewhere.WEB_PLAN, PlanTier.elsewhere(web.copy(tier = "ig")))
+        assertEquals(PlanTier.Elsewhere.WEB_PLAN, PlanTier.elsewhere(web.copy(tier = "channels")))
+        assertEquals(PlanTier.Elsewhere.WEB_TRIAL, PlanTier.elsewhere(web.copy(tier = "channels", trial = true)))
+        assertEquals(PlanTier.Elsewhere.MANAGED, PlanTier.elsewhere(Subscription(entitled = true, source = "managed", tier = "pro")))
+        assertEquals(PlanTier.Elsewhere.OTHER_STORE, PlanTier.elsewhere(Subscription(entitled = true, source = "store", platform = "apple", tier = "ig")))
+    }
 }

@@ -33,4 +33,23 @@ enum PlanTier: String, CaseIterable, Comparable, Identifiable {
         default: return true
         }
     }
+
+    /// Burada satılmadığında ödeme ekranının söylediği: aboneliğin nereden geldiği.
+    ///
+    /// NEDEN AYRI CÜMLELER: web'den gelen abonelik eskiden yalnızca Cheto Profesyonel üyeliği
+    /// olabiliyordu. gallery.cheto.ai artık Instagram ve Tüm kanallar planlarını da satıyor ve 7
+    /// günlük bir deneme veriyor; bunlara "Cheto Profesyonel planın açık" demek yanlıştı. Cümle web
+    /// adresini vermiyor: mağaza kuralları uygulamanın içinden başka bir ödeme yoluna yönlendirmeyi
+    /// yasaklıyor.
+    enum Elsewhere: Equatable { case chetoMembership, webPlan, webTrial, managed, otherStore }
+
+    static func elsewhere(_ sub: Subscription) -> Elsewhere {
+        switch sub.source {
+        case "managed": return .managed
+        case "web":
+            if sub.trial { return .webTrial }
+            return sub.tier == PlanTier.pro.rawValue ? .chetoMembership : .webPlan
+        default: return .otherStore
+        }
+    }
 }

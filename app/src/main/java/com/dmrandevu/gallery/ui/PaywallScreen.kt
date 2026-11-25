@@ -189,10 +189,12 @@ private fun PaywallContent(
         if (!canBuy) {
             Text(
                 text = stringResource(
-                    when {
-                        me.subscription.source == "web" -> R.string.plan_from_web
-                        me.subscription.source == "managed" -> R.string.plan_managed
-                        else -> R.string.plan_other_store_apple
+                    when (PlanTier.elsewhere(me.subscription)) {
+                        PlanTier.Elsewhere.CHETO_MEMBERSHIP -> R.string.plan_from_web
+                        PlanTier.Elsewhere.WEB_PLAN -> R.string.plan_from_web_plan
+                        PlanTier.Elsewhere.WEB_TRIAL -> R.string.plan_web_trial
+                        PlanTier.Elsewhere.MANAGED -> R.string.plan_managed
+                        PlanTier.Elsewhere.OTHER_STORE -> R.string.plan_other_store_apple
                     }
                 ),
                 color = Color.White.copy(alpha = 0.85f),

@@ -49,6 +49,8 @@
     <string name="plan_upgrade">Planı yükselt</string>
     <string name="plan_other_store_apple">Aboneliğin App Store\'da. Planını iPhone\'dan değiştirebilirsin.</string>
     <string name="plan_from_web">Cheto üyeliğinle Cheto Profesyonel planın açık; burada ayrıca abone olman gerekmiyor.</string>
+    <string name="plan_from_web_plan">Planın web\'den alındı; burada ayrıca abone olman gerekmiyor.</string>
+    <string name="plan_web_trial">Ücretsiz denemen sürüyor; burada ayrıca abone olman gerekmiyor.</string>
     <string name="plan_managed">Bu hesap yönetilen bir hesap; bütün planlar açık.</string>
     <string name="quota_reached_title">Bu ayın video hakkı doldu</string>
     <string name="quota_reached_body">Instagram planı ayda %1$d video gösterir. Sınırsız video ve WhatsApp, Messenger için Tüm kanallar planına geç.</string>
