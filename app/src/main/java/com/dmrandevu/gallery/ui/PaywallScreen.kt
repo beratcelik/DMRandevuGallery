@@ -1,6 +1,8 @@
 package com.dmrandevu.gallery.ui
 
 import android.app.Activity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -32,6 +36,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -45,6 +51,9 @@ import com.dmrandevu.gallery.billing.SubscriptionOffers
 import com.dmrandevu.gallery.data.AccountSession
 import com.dmrandevu.gallery.data.AccountState
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Currency
+import java.util.Locale
 
 /**
  * Ödeme ekranı: girişli ama aboneliği olmayan (ya da biten) hesap.
@@ -142,15 +151,39 @@ fun PaywallScreen(state: AccountState.Paywall, account: AccountSession) {
                 }
 
                 else -> {
+                    var selected by remember(loaded) { mutableStateOf(loaded.plans.first()) }
+                    val monthly = loaded.plans.firstOrNull { it.period == ONE_MONTH }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(top = 32.dp)
+                    ) {
+                        loaded.plans.forEach { plan ->
+                            PlanCard(
+                                plan = plan,
+                                selected = plan == selected,
+                                savings = if (plan.period == ONE_YEAR && monthly != null) {
+                                    SubscriptionOffers.savingsPercent(monthly.priceMicros, plan.priceMicros)
+                                } else {
+                                    null
+                                },
+                                perMonth = if (plan.period == ONE_YEAR) {
+                                    perMonthText(plan.priceMicros, loaded.currencyCode)
+                                } else {
+                                    null
+                                },
+                                onClick = { selected = plan }
+                            )
+                        }
+                    }
                     Text(
-                        text = priceText(loaded.shown),
+                        text = priceText(selected),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 36.dp)
+                        modifier = Modifier.padding(top = 20.dp)
                     )
                     Button(
-                        onClick = { (context as? Activity)?.let { account.purchase(it, loaded) } },
+                        onClick = { (context as? Activity)?.let { account.purchase(it, loaded, selected) } },
                         enabled = !verifying,
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                         modifier = Modifier
@@ -169,7 +202,7 @@ fun PaywallScreen(state: AccountState.Paywall, account: AccountSession) {
                         }
                         Text(
                             stringResource(
-                                if (loaded.shown.trial != null) R.string.paywall_start_trial else R.string.paywall_subscribe
+                                if (selected.trial != null) R.string.paywall_start_trial else R.string.paywall_subscribe
                             ),
                             style = MaterialTheme.typography.titleMedium
                         )
@@ -204,6 +237,80 @@ fun PaywallScreen(state: AccountState.Paywall, account: AccountSession) {
         }
         ToastHost(toaster)
     }
+}
+
+private val ONE_MONTH = SubscriptionOffers.Period(1, SubscriptionOffers.Period.Unit.MONTH)
+private val ONE_YEAR = SubscriptionOffers.Period(1, SubscriptionOffers.Period.Unit.YEAR)
+
+/**
+ * Bir plan seçeneği: adı, fiyatı, yıllıkta indirim ve aylık karşılığı. Seçilen çerçeveli.
+ */
+@Composable
+private fun PlanCard(
+    plan: SubscriptionOffers.Shown,
+    selected: Boolean,
+    savings: Int?,
+    perMonth: String?,
+    onClick: () -> Unit
+) {
+    val accent = Color(0xFF7C8CFF)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) accent else Color.White.copy(alpha = 0.25f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(if (plan.period == ONE_YEAR) R.string.plan_yearly else R.string.plan_monthly),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White
+                )
+                savings?.let {
+                    Text(
+                        text = stringResource(R.string.plan_savings, it),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.Black,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .background(accent, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            perMonth?.let {
+                Text(
+                    text = stringResource(R.string.plan_per_month, it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.paywall_price, plan.price, plan.period?.let { periodUnit(it) } ?: ""),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Color.White
+        )
+    }
+}
+
+/** Yıllık fiyatın aylık karşılığı, mağazanın para biriminde ("₺1.800"). */
+private fun perMonthText(yearlyMicros: Long, currencyCode: String): String? {
+    if (yearlyMicros <= 0) return null
+    return runCatching {
+        NumberFormat.getCurrencyInstance(Locale.forLanguageTag("tr-TR")).apply {
+            currency = Currency.getInstance(currencyCode)
+            maximumFractionDigits = 0
+        }.format(yearlyMicros / 12.0 / 1_000_000)
+    }.getOrNull()
 }
 
 /** Sunucunun "biten" saydığı durumlar: daha önce abone olmuş, şimdi değil. */

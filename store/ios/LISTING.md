@@ -45,9 +45,11 @@ the auto-renewable subscription below.
 
 ## In-app purchase: the monthly subscription
 
-- *Subscriptions* → group `Cheto Gallery` → product id **`ai.cheto.gallery.monthly`**, 1 month,
-  with an introductory offer of type **Free trial** (for example one week). The id must also be in
-  the server's `GALLERY_PRODUCT_IDS`.
+- *Subscriptions* → group `Cheto Gallery` → **`ai.cheto.gallery.monthly`** (1 month, ₺1.999,99)
+  and **`ai.cheto.gallery.yearly`** (1 year, about 10% below twelve months; pick the nearest Apple
+  price point, ₺21.600 itself is probably not one), each with an introductory offer **Free trial,
+  1 week**. Both ids are already in the server's `GALLERY_PRODUCT_IDS`. A later price rise above
+  ₺300 a month (₺3.000 a year) needs existing subscribers' consent, so raise in small steps.
 - *Users and Access → Integrations → In-App Purchase*: make a key; its key id, the issuer id and the
   `.p8` contents go into the server's `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID` and
   `APPLE_IAP_PRIVATE_KEY` (server `.env` only, never a tracked file).

@@ -42,10 +42,12 @@ way when they are redone.
 
 1. *Create app* → name `Cheto Gallery`, default language Turkish, App, Free (the app is free to
    install; it sells a subscription).
-   - *Monetize → Subscriptions*: product id **`gallery_monthly`**, one auto-renewing monthly base
-     plan, plus an offer of type **free trial** (for example 7 days, new customers only). The id
-     must also be in the server's `GALLERY_PRODUCT_IDS`. Products can only be made after the first
-     AAB with the Billing library has been uploaded (any track).
+   - *Monetize → Subscriptions*: product id **`cheto_gallery`** with two auto-renewing base plans,
+     **`monthly`** (1 month, ₺1.999,99) and **`yearly`** (1 year, about 10% below twelve months),
+     each with an offer of type **free trial, 7 days, new customers only**. The id is already in
+     the server's `GALLERY_PRODUCT_IDS`. Check the TRY price ceiling: a yearly price above it needs a
+     price-limit increase request. Products can only be made after the first AAB with the Billing
+     library has been uploaded (any track).
    - *Setup → API access*: a service account with *View financial data* and *Manage orders and
      subscriptions*; its JSON goes into the server's `GOOGLE_PLAY_SERVICE_ACCOUNT` (server `.env`
      only).

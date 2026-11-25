@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.billing.PlayBilling
+import com.dmrandevu.gallery.billing.SubscriptionOffers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -223,8 +224,8 @@ class AccountSession(
 
     suspend fun loadOffer(): PlayBilling.Loaded? = runCatching { billing.loadOffer() }.getOrNull()
 
-    fun purchase(activity: Activity, offer: PlayBilling.Loaded) {
-        billing.launch(activity, offer, me?.subscription?.accountTag)
+    fun purchase(activity: Activity, offer: PlayBilling.Loaded, plan: SubscriptionOffers.Shown) {
+        billing.launch(activity, offer, plan, me?.subscription?.accountTag)
     }
 
     /**

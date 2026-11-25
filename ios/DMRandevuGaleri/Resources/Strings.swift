@@ -43,6 +43,10 @@ enum Strings {
         "\(trial) ücretsiz, sonra \(price) / \(unit)"
     }
     static func paywallPrice(_ price: String, _ unit: String) -> String { "\(price) / \(unit)" }
+    static let planMonthly = "Aylık"
+    static let planYearly = "Yıllık"
+    static func planSavings(_ percent: Int) -> String { "%\(percent) indirim" }
+    static func planPerMonth(_ price: String) -> String { "ayda \(price)" }
     static let paywallStartTrial = "Ücretsiz denemeyi başlat"
     static let paywallSubscribe = "Abone ol"
     static let paywallRestore = "Satın alımları geri yükle"

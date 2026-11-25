@@ -14,17 +14,24 @@ import StoreKit
 @MainActor
 final class StoreBilling {
 
-    /// App Store Connect'teki abonelik; sunucudaki GALLERY_PRODUCT_IDS listesinde de olmalı.
-    static let productID = "ai.cheto.gallery.monthly"
+    /// App Store Connect'teki abonelikler, aynı grupta (yükseltme ve düşürme App Store'un işi), her
+    /// birinde 7 günlük ücretsiz deneme. Sunucudaki GALLERY_PRODUCT_IDS listesinde de olmalılar.
+    static let monthlyID = "ai.cheto.gallery.monthly"
+    static let yearlyID = "ai.cheto.gallery.yearly"
+    static let productIDs: Set<String> = [monthlyID, yearlyID]
 
-    /// Ödeme ekranında gösterilen teklif. `trial` yalnızca kişi tanıtım teklifine UYGUNSA dolu
-    /// (ücretsiz deneme Apple kimliği başına bir kez); uygun değilse "ücretsiz" yazılmamalı.
-    struct Offer {
+    /// Ödeme ekranında gösterilen bir plan. `trial` yalnızca kişi tanıtım teklifine UYGUNSA dolu
+    /// (ücretsiz deneme abonelik grubunda Apple kimliği başına bir kez); uygun değilse "ücretsiz"
+    /// yazılmamalı.
+    struct Offer: Identifiable {
         let product: Product
         let price: String
         let period: Product.SubscriptionPeriod?
         let trial: Product.SubscriptionPeriod?
         let trialPeriods: Int
+
+        var id: String { product.id }
+        var isYearly: Bool { product.id == StoreBilling.yearlyID }
     }
 
     enum Outcome {
@@ -35,24 +42,28 @@ final class StoreBilling {
         case failed
     }
 
-    /// Ödeme ekranındaki teklif; App Store'a ulaşılamazsa ya da ürün yoksa nil.
-    func loadOffer() async -> Offer? {
-        guard let product = try? await Product.products(for: [Self.productID]).first,
-              let subscription = product.subscription else { return nil }
-        var trial: Product.SubscriptionPeriod?
-        var trialPeriods = 0
-        if let intro = subscription.introductoryOffer, intro.paymentMode == .freeTrial,
-           await subscription.isEligibleForIntroOffer {
-            trial = intro.period
-            trialPeriods = max(intro.periodCount, 1)
+    /// Ödeme ekranındaki planlar, aylık önce; App Store'a ulaşılamazsa ya da ürün yoksa boş.
+    func loadOffers() async -> [Offer] {
+        guard let products = try? await Product.products(for: Self.productIDs) else { return [] }
+        var offers: [Offer] = []
+        for product in products {
+            guard let subscription = product.subscription else { continue }
+            var trial: Product.SubscriptionPeriod?
+            var trialPeriods = 0
+            if let intro = subscription.introductoryOffer, intro.paymentMode == .freeTrial,
+               await subscription.isEligibleForIntroOffer {
+                trial = intro.period
+                trialPeriods = max(intro.periodCount, 1)
+            }
+            offers.append(Offer(
+                product: product,
+                price: product.displayPrice,
+                period: subscription.subscriptionPeriod,
+                trial: trial,
+                trialPeriods: trialPeriods
+            ))
         }
-        return Offer(
-            product: product,
-            price: product.displayPrice,
-            period: subscription.subscriptionPeriod,
-            trial: trial,
-            trialPeriods: trialPeriods
-        )
+        return offers.sorted { !$0.isYearly && $1.isYearly }
     }
 
     /// Satın alma seçenekleri: hesabın etiketi (sunucunun verdiği UUID).
@@ -76,7 +87,7 @@ final class StoreBilling {
     func unfinishedTransactions() async -> [Transaction] {
         var found: [Transaction] = []
         for await result in Transaction.unfinished {
-            if case .verified(let transaction) = result, transaction.productID == Self.productID {
+            if case .verified(let transaction) = result, Self.productIDs.contains(transaction.productID) {
                 found.append(transaction)
             }
         }
@@ -93,7 +104,7 @@ final class StoreBilling {
         }
         var found: [Transaction] = []
         for await result in Transaction.currentEntitlements {
-            if case .verified(let transaction) = result, transaction.productID == Self.productID {
+            if case .verified(let transaction) = result, Self.productIDs.contains(transaction.productID) {
                 found.append(transaction)
             }
         }
@@ -104,7 +115,7 @@ final class StoreBilling {
     func listen(_ handle: @escaping @MainActor (Transaction) async -> Void) -> Task<Void, Never> {
         Task {
             for await result in Transaction.updates {
-                if case .verified(let transaction) = result, transaction.productID == Self.productID {
+                if case .verified(let transaction) = result, Self.productIDs.contains(transaction.productID) {
                     await handle(transaction)
                 }
             }

@@ -146,8 +146,12 @@ on the logo opens a username/password dialog for the demo account (`POST /auth/p
 
 ### Subscription
 
-The app is a monthly subscription: Play product `gallery_monthly`, App Store product
-`ai.cheto.gallery.monthly`, each with a free trial. The subscription belongs to the **Instagram
+The app is a subscription, monthly or yearly, each with a **7-day free trial**: on Play one
+subscription `cheto_gallery` with the base plans `monthly` and `yearly`; on the App Store
+`ai.cheto.gallery.monthly` and `ai.cheto.gallery.yearly` in one subscription group. Prices live in
+the store consoles, not in the app (planned: ₺1.999,99 a month, the yearly plan about 10% below
+twelve months); the paywall shows whatever the store returns and works out the yearly discount
+and per-month figure itself (`SubscriptionOffers.savingsPercent`, iOS `SubscriptionPlans`). The subscription belongs to the **Instagram
 account**, not the phone or the store account: the server verifies every purchase with Google or
 Apple (`POST /billing/google`, `/billing/apple`), binds it to that account, and answers the
 gallery routes with **402** when it has lapsed. So a subscription bought on an iPhone opens the

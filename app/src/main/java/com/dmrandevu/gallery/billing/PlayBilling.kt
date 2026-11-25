@@ -46,8 +46,15 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
         data class Failed(val code: Int, val debugMessage: String) : Event
     }
 
-    /** Play'den yüklenen teklif ve ödeme sayfasını açmak için gereken ürün. */
-    class Loaded internal constructor(val shown: SubscriptionOffers.Shown, internal val details: ProductDetails)
+    /**
+     * Play'den yüklenen planlar (aylık, yıllık) ve ödeme sayfasını açmak için gereken ürün.
+     * [currencyCode] yıllığın aylık karşılığını yazmak için.
+     */
+    class Loaded internal constructor(
+        val plans: List<SubscriptionOffers.Shown>,
+        val currencyCode: String,
+        internal val details: ProductDetails
+    )
 
     private val client = BillingClient.newBuilder(context.applicationContext)
         .setListener(this)
@@ -107,24 +114,27 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
             return null
         }
         val details = result.productDetailsList?.firstOrNull { it.productId == PRODUCT_ID } ?: return null
-        val offers = details.subscriptionOfferDetails.orEmpty().map { offer ->
+        val offerDetails = details.subscriptionOfferDetails.orEmpty()
+        val offers = offerDetails.map { offer ->
             SubscriptionOffers.Offer(
                 token = offer.offerToken,
                 offerId = offer.offerId,
                 phases = offer.pricingPhases.pricingPhaseList.map {
                     SubscriptionOffers.Phase(it.priceAmountMicros, it.formattedPrice, it.billingPeriod, it.billingCycleCount)
-                }
+                },
+                basePlanId = offer.basePlanId
             )
         }
-        val shown = SubscriptionOffers.pick(offers) ?: return null
-        return Loaded(shown, details)
+        val plans = SubscriptionOffers.plans(offers).takeIf { it.isNotEmpty() } ?: return null
+        val currency = offerDetails.firstOrNull()?.pricingPhases?.pricingPhaseList?.lastOrNull()?.priceCurrencyCode ?: "TRY"
+        return Loaded(plans, currency, details)
     }
 
-    /** Play'in ödeme sayfasını açar; sonucu [events]'ten gelir. */
-    fun launch(activity: Activity, offer: Loaded, accountTag: String?): Boolean {
+    /** Play'in ödeme sayfasını [plan] için açar; sonucu [events]'ten gelir. */
+    fun launch(activity: Activity, offer: Loaded, plan: SubscriptionOffers.Shown, accountTag: String?): Boolean {
         val product = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(offer.details)
-            .setOfferToken(offer.shown.token)
+            .setOfferToken(plan.token)
             .build()
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(product))
@@ -179,8 +189,11 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
     }
 
     companion object {
-        /** Play Console'daki abonelik; sunucudaki GALLERY_PRODUCT_IDS listesinde de olmalı. */
-        const val PRODUCT_ID = "gallery_monthly"
+        /**
+         * Play Console'daki abonelik: iki temel planı var, `monthly` ve `yearly` (her birinde 7 günlük
+         * ücretsiz deneme teklifi). Sunucudaki GALLERY_PRODUCT_IDS listesinde de olmalı.
+         */
+        const val PRODUCT_ID = "cheto_gallery"
         private const val TAG = "PlayBilling"
         private const val CONNECT_TIMEOUT_MS = 10_000L
 

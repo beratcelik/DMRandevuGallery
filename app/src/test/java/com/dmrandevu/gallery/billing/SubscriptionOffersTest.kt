@@ -22,7 +22,7 @@ class SubscriptionOffersTest {
     @Test
     fun `deneme hakkı varsa denemeli teklif seçiliyor`() {
         assertEquals(
-            SubscriptionOffers.Shown("trial", Period(7, Period.Unit.DAY), "₺149,99", Period(1, Period.Unit.MONTH)),
+            SubscriptionOffers.Shown("trial", Period(7, Period.Unit.DAY), "₺149,99", Period(1, Period.Unit.MONTH), priceMicros = 149_990_000),
             SubscriptionOffers.pick(listOf(base, trial))
         )
     }
@@ -30,7 +30,7 @@ class SubscriptionOffersTest {
     @Test
     fun `deneme hakkı yoksa (Play teklifi döndürmedi) temel plan`() {
         assertEquals(
-            SubscriptionOffers.Shown("base", null, "₺149,99", Period(1, Period.Unit.MONTH)),
+            SubscriptionOffers.Shown("base", null, "₺149,99", Period(1, Period.Unit.MONTH), priceMicros = 149_990_000),
             SubscriptionOffers.pick(listOf(base))
         )
     }
@@ -53,6 +53,32 @@ class SubscriptionOffersTest {
     fun `teklif yoksa ya da aşamasızsa gösterilecek bir şey yok`() {
         assertNull(SubscriptionOffers.pick(emptyList()))
         assertNull(SubscriptionOffers.pick(listOf(Offer("x", null, emptyList()))))
+    }
+
+    @Test
+    fun `aylık ve yıllık plan ayrı seçenek, kısa dönem önce, her biri kendi denemesiyle`() {
+        val yearly = Phase(21_600_000_000, "₺21.600,00", "P1Y", 0)
+        val monthlyPrice = Phase(2_000_000_000, "₺2.000,00", "P1M", 0)
+        val offers = listOf(
+            Offer("y-base", null, listOf(yearly), "yearly"),
+            Offer("y-trial", "trial", listOf(freeWeek, yearly), "yearly"),
+            Offer("m-base", null, listOf(monthlyPrice), "monthly"),
+            Offer("m-trial", "trial", listOf(freeWeek, monthlyPrice), "monthly"),
+        )
+        val plans = SubscriptionOffers.plans(offers)
+        assertEquals(listOf("m-trial", "y-trial"), plans.map { it.token })
+        assertEquals(listOf("monthly", "yearly"), plans.map { it.basePlanId })
+        assertEquals(Period(7, Period.Unit.DAY), plans[1].trial)
+        assertEquals(21_600_000_000, plans[1].priceMicros)
+    }
+
+    @Test
+    fun `yıllık indirim aylığın on iki katına göre, yoksa yazılmıyor`() {
+        // 2.000 TL × 12 = 24.000; yıllık 21.600 → %10.
+        assertEquals(10, SubscriptionOffers.savingsPercent(2_000_000_000, 21_600_000_000))
+        assertNull(SubscriptionOffers.savingsPercent(2_000_000_000, 24_000_000_000))
+        assertNull(SubscriptionOffers.savingsPercent(2_000_000_000, 25_000_000_000))
+        assertNull(SubscriptionOffers.savingsPercent(0, 21_600_000_000))
     }
 
     @Test

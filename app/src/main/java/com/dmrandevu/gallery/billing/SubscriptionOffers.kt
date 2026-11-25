@@ -22,7 +22,13 @@ object SubscriptionOffers {
         val cycles: Int
     )
 
-    data class Offer(val token: String, val offerId: String?, val phases: List<Phase>)
+    data class Offer(
+        val token: String,
+        val offerId: String?,
+        val phases: List<Phase>,
+        /** Play Console'daki temel plan: "monthly" ya da "yearly". */
+        val basePlanId: String = ""
+    )
 
     data class Period(val count: Int, val unit: Unit) {
         enum class Unit { DAY, WEEK, MONTH, YEAR }
@@ -46,7 +52,15 @@ object SubscriptionOffers {
     }
 
     /** Ekrana çıkacak teklif: [trial] varsa ücretsiz deneme süresi, sonra [price] / [period]. */
-    data class Shown(val token: String, val trial: Period?, val price: String, val period: Period?)
+    data class Shown(
+        val token: String,
+        val trial: Period?,
+        val price: String,
+        val period: Period?,
+        val basePlanId: String = "",
+        /** Yinelenen fiyat, milyonda bir birim; yıllığın aylık karşılığı ve indirim için. */
+        val priceMicros: Long = 0
+    )
 
     /**
      * Ücretsiz denemesi olan teklif varsa o, yoksa temel plan (offerId'siz). Hiç teklif yoksa null.
@@ -65,6 +79,36 @@ object SubscriptionOffers {
         } else {
             null
         }
-        return Shown(chosen.token, trial, recurring.formattedPrice, Period.parse(recurring.billingPeriod))
+        return Shown(
+            chosen.token, trial, recurring.formattedPrice, Period.parse(recurring.billingPeriod),
+            chosen.basePlanId, recurring.priceMicros
+        )
+    }
+
+    /**
+     * Her temel plan için bir seçenek (aylık, yıllık), kısa dönem önce. Plan başına seçim [pick]'in
+     * kuralıyla: deneme hakkı varsa denemeli teklif.
+     */
+    fun plans(offers: List<Offer>): List<Shown> =
+        offers.groupBy { it.basePlanId }.values
+            .mapNotNull { pick(it) }
+            .sortedBy { it.period?.let(::days) ?: Int.MAX_VALUE }
+
+    /**
+     * Yıllık planın aylığa göre indirimi, tam sayı yüzde ("%10"). İndirim yoksa ya da fiyatlar
+     * bilinmiyorsa null: ekranda olmayan bir indirim yazılmamalı.
+     */
+    fun savingsPercent(monthlyMicros: Long, yearlyMicros: Long): Int? {
+        if (monthlyMicros <= 0 || yearlyMicros <= 0) return null
+        val full = monthlyMicros * 12.0
+        val percent = Math.round((1 - yearlyMicros / full) * 100).toInt()
+        return percent.takeIf { it >= 1 }
+    }
+
+    private fun days(p: Period): Int = p.count * when (p.unit) {
+        Period.Unit.DAY -> 1
+        Period.Unit.WEEK -> 7
+        Period.Unit.MONTH -> 30
+        Period.Unit.YEAR -> 365
     }
 }

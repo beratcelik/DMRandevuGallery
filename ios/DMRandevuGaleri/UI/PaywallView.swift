@@ -15,7 +15,8 @@ struct PaywallView: View {
     let me: Me
 
     @Environment(\.purchase) private var purchase
-    @State private var offer: StoreBilling.Offer?
+    @State private var offers: [StoreBilling.Offer] = []
+    @State private var selectedID: String?
     @State private var loading = true
     @State private var toast: String?
 
@@ -98,12 +99,18 @@ struct PaywallView: View {
                 ProgressView().tint(.white)
                 Text(Strings.paywallLoading).foregroundStyle(.white.opacity(0.6))
             }
-        } else if let offer {
+        } else if let offer = selected {
             VStack(spacing: 14) {
+                VStack(spacing: 10) {
+                    ForEach(offers) { plan in
+                        planCard(plan, selected: plan.id == offer.id)
+                    }
+                }
                 Text(priceText(offer))
                     .font(.headline)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white)
+                    .padding(.top, 6)
                 Button {
                     Task {
                         guard let result = try? await purchase(
@@ -139,10 +146,65 @@ struct PaywallView: View {
         }
     }
 
+    private var selected: StoreBilling.Offer? {
+        offers.first { $0.id == selectedID } ?? offers.first
+    }
+
     private func loadOffer() async {
         loading = true
-        offer = await account.billing.loadOffer()
+        offers = await account.billing.loadOffers()
+        if selectedID == nil { selectedID = offers.first?.id }
         loading = false
+    }
+
+    /// Bir plan seçeneği: adı, fiyatı, yıllıkta indirim ve aylık karşılığı. Seçilen çerçeveli.
+    private func planCard(_ plan: StoreBilling.Offer, selected: Bool) -> some View {
+        let accent = Color(red: 0x7C / 255, green: 0x8C / 255, blue: 1)
+        let monthly = offers.first { !$0.isYearly }
+        let savings = plan.isYearly ? monthly.flatMap {
+            SubscriptionPlans.savingsPercent(monthly: $0.product.price, yearly: plan.product.price)
+        } : nil
+        return Button {
+            selectedID = plan.id
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(plan.isYearly ? Strings.planYearly : Strings.planMonthly)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        if let savings {
+                            Text(Strings.planSavings(savings))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(accent, in: .rect(cornerRadius: 6))
+                        }
+                    }
+                    if plan.isYearly {
+                        Text(Strings.planPerMonth(
+                            (plan.product.price / 12).formatted(plan.product.priceFormatStyle.precision(.fractionLength(0)))
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.6))
+                    }
+                }
+                Spacer()
+                Text(Strings.paywallPrice(plan.price, plan.period.map(periodUnit) ?? Strings.periodMonth))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(selected ? accent : .white.opacity(0.25), lineWidth: selected ? 2 : 1)
+            )
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(plan.isYearly ? "planYearly" : "planMonthly")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func feature(_ text: String) -> some View {

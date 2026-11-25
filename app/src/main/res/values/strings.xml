@@ -32,6 +32,10 @@
     <string name="paywall_feature_share">Altyazı, filigran ve Instagram\'a tek dokunuşla paylaşım</string>
     <string name="paywall_price_trial">%1$s ücretsiz, sonra %2$s / %3$s</string>
     <string name="paywall_price">%1$s / %2$s</string>
+    <string name="plan_monthly">Aylık</string>
+    <string name="plan_yearly">Yıllık</string>
+    <string name="plan_savings">%%%1$d indirim</string>
+    <string name="plan_per_month">ayda %1$s</string>
     <string name="paywall_start_trial">Ücretsiz denemeyi başlat</string>
     <string name="paywall_subscribe">Abone ol</string>
     <string name="paywall_restore">Satın alımları geri yükle</string>
