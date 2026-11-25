@@ -304,7 +304,10 @@ fun VideoPage(
         if (!subtitles || !isActivePage || raw == null || subtitleWords != null) return@LaunchedEffect
         subtitleFailed = false
         try {
-            subtitleWords = ServiceLocator.transcripts.words(raw, conversation.salonId)
+            val words = ServiceLocator.transcripts.words(raw, conversation.salonId)
+            // Başarı da görünsün: "altyazı çıkmadı" ile "konuşma yokmuş" ancak böyle ayırt ediliyor.
+            Log.i("GalleryTranscribe", "subtitles for ${page.id}: ${words.size} words")
+            subtitleWords = words
         } catch (e: CancellationException) {
             throw e
         } catch (e: UnauthorizedException) {
