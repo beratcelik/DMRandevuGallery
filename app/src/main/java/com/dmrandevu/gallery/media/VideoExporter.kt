@@ -28,7 +28,7 @@ import com.dmrandevu.gallery.media.censor.CensorPlan
 import com.dmrandevu.gallery.media.censor.CensorWindow
 import com.dmrandevu.gallery.media.censor.PatchingAudioProcessor
 import com.dmrandevu.gallery.media.censor.ProfanityLexicon
-import com.dmrandevu.gallery.media.watermark.WanderingWatermark
+import com.dmrandevu.gallery.media.watermark.WatermarkOverlay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -134,7 +134,7 @@ class VideoExporter(
             // An empty timeline means nothing to cover; adding the effect anyway would re-encode
             // the whole video to change nothing.
             if (blurred != null && !blurred.isEmpty) add(BlurEffect(blurred))
-            options.watermarkHandle?.let { add(OverlayEffect(listOf(WanderingWatermark(it)))) }
+            options.watermark?.let { add(OverlayEffect(listOf(WatermarkOverlay(it)))) }
         }
         val processors = buildList<AudioProcessor> {
             if (plan != null && !plan.isEmpty) add(PatchingAudioProcessor(plan))

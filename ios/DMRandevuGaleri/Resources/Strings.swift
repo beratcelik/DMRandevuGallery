@@ -64,6 +64,8 @@ enum Strings {
     static let platesThorough = "Plaka taraması: titiz — daha çok plaka bulur, yaklaşık iki kat sürer"
     static let watermarkToggle = "Filigran"
     static let watermarkOn = "Filigran açık — hesap adı videonun üzerinde gezinecek"
+    static let watermarkOnTop = "Filigran açık — hesap adı videonun üstünde sabit duracak"
+    static let watermarkOnCenter = "Filigran açık — hesap adı videonun ortasında duracak"
     static let watermarkOff = "Filigran kapalı"
     static let censorAudioToggle = "Küfür filtresi"
     static let censorAuto = "Küfür filtresi: otomatik — konuşma taranıp küfürler bulunacak"
@@ -126,6 +128,20 @@ enum Strings {
     static let settingsLogoutTitle = "Çıkış yapılsın mı?"
     static let settingsLogoutBody = "Bu telefondaki oturum kapanır. Başka bir hesapla girebilirsin."
     static let settingsPrivacy = "Gizlilik politikası"
+    static let settingsWatermark = "Filigran"
+    static let settingsWatermarkLook = "Renk"
+    static let settingsWatermarkPlacement = "Konum"
+    static let settingsWatermarkHintOn =
+        "Seçtiğin biçim hem oynatıcıda hem dışa aktarılan videoda görünür."
+    static let settingsWatermarkHintOff =
+        "Filigran şu an kapalı. Videonun sağındaki filigran düğmesiyle açılır; seçtiğin biçim hem oynatıcıda hem dışa aktarılan videoda görünür."
+    static let watermarkLookDark = "Koyu"
+    static let watermarkLookYellow = "Sarı"
+    static let watermarkLookLight = "Beyaz"
+    static let watermarkLookShadow = "Gölgeli"
+    static let watermarkPlacementWander = "Gezinen"
+    static let watermarkPlacementTop = "Üstte sabit"
+    static let watermarkPlacementCenter = "Ortada"
 
     // MARK: - Kaydırarak karar
     //
@@ -197,7 +213,7 @@ enum Strings {
 
     static let tourFaceDetail = "Dışa aktarılan videoda yüzleri bulanıklaştırır."
     static let tourPlateDetail = "Plakaları bulanıklaştırır. Uzun basmak hızlı ile titiz arasında geçiş yapar; köşedeki şimşek hızlı olduğunu gösterir."
-    static let tourWatermarkDetail = "Videoya hesap filigranı basar. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur."
+    static let tourWatermarkDetail = "Videoya hesap filigranı basar; rengini ve yerini Ayarlar'dan seçersin. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur."
     static let tourCensorDetail = "Küfürleri bipler. Uzun basmak otomatik ile elle arasında geçiş yapar; ilk açılışta model dosyalarını indirir."
     static let tourDownloadDetail = "Videoyu seçili filtrelerle telefona kaydeder."
     static let tourStoryDetail = "Videoyu doğrudan Instagram Hikaye düzenleyicisine verir."

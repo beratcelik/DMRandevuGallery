@@ -24,6 +24,8 @@ import com.dmrandevu.gallery.data.ihbarItemFor
 import com.dmrandevu.gallery.data.toMark
 import com.dmrandevu.gallery.media.ExportOptions
 import com.dmrandevu.gallery.media.censor.CensorWindow
+import com.dmrandevu.gallery.media.watermark.Watermark
+import com.dmrandevu.gallery.media.watermark.WatermarkStyle
 import com.dmrandevu.gallery.player.PlaybackFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -173,6 +175,9 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
 
     private val _watermark = MutableStateFlow(settings.watermark)
     val watermark: StateFlow<Boolean> = _watermark
+
+    private val _watermarkStyle = MutableStateFlow(settings.watermarkStyle)
+    val watermarkStyle: StateFlow<WatermarkStyle> = _watermarkStyle
 
     private val _censorAudio = MutableStateFlow(settings.censorAudio)
     val censorAudio: StateFlow<Boolean> = _censorAudio
@@ -910,6 +915,11 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         _watermark.value = enabled
     }
 
+    fun setWatermarkStyle(style: WatermarkStyle) {
+        settings.watermarkStyle = style
+        _watermarkStyle.value = style
+    }
+
     fun setCensorAudio(enabled: Boolean) {
         settings.censorAudio = enabled
         _censorAudio.value = enabled
@@ -920,9 +930,8 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         _censorByHand.value = byHand
     }
 
-    /** The handle to burn in, or null when the watermark is off. Drives preview and export alike. */
-    fun watermarkHandle(): String? =
-        settings.igUsername.takeIf { _watermark.value && it.isNotBlank() }
+    /** What to burn in, or null when the watermark is off. Drives preview and export alike. */
+    fun activeWatermark(): Watermark? = settings.activeWatermark()
 
     /** Every stretch marked by hand on one video. */
     fun manualMarks(conversationKey: String, mediaIndex: Int): List<CensorWindow> =
@@ -952,7 +961,7 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         blurFaces = _blurFaces.value,
         blurPlates = _blurPlates.value,
         fastPlates = _fastPlates.value,
-        watermarkHandle = watermarkHandle(),
+        watermark = activeWatermark(),
         censorAudio = _censorAudio.value,
         censorInsults = settings.censorInsults,
         censorByHand = _censorByHand.value,

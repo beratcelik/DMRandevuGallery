@@ -20,6 +20,9 @@ final class GalleryUITests: XCTestCase {
         static let faceBlurOn = "Yüz filtresi açık — dışa aktarılan videolarda yüzler gizlenecek"
         static let faceBlurOff = "Yüz filtresi kapalı"
         static let watermarkOn = "Filigran açık — hesap adı videonun üzerinde gezinecek"
+        // Ayarlar'da sabit bir konum seçiliyse açılış bildirimi bunlardan biri oluyor.
+        static let watermarkOnTop = "Filigran açık — hesap adı videonun üstünde sabit duracak"
+        static let watermarkOnCenter = "Filigran açık — hesap adı videonun ortasında duracak"
         static let watermarkOff = "Filigran kapalı"
         static let plateBlurOn = "Plaka filtresi açık — dışa aktarılan videolarda plakalar gizlenecek"
         static let plateBlurOff = "Plaka filtresi kapalı"
@@ -107,7 +110,7 @@ final class GalleryUITests: XCTestCase {
         XCTAssertFalse(pausedIndicator.exists, "started paused")
         onScreen("toggleWatermark").tap()
         XCTAssertTrue(
-            waitForAnyText([Copy.watermarkOn, Copy.watermarkOff]),
+            waitForAnyText([Copy.watermarkOn, Copy.watermarkOnTop, Copy.watermarkOnCenter, Copy.watermarkOff]),
             "the watermark button did nothing — its tap went to the video"
         )
         XCTAssertFalse(pausedIndicator.exists, "the watermark button paused the video")

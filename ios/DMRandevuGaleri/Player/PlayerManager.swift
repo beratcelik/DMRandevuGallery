@@ -178,14 +178,25 @@ final class PlayerManager {
         applyWatermark()
     }
 
-    /// Shows `handle`'s watermark over playback, or clears it when nil.
+    /// Shows `watermark` over playback, or clears it when nil. A new colour or place takes effect
+    /// on the next frame, like switching it on.
     ///
     /// Deliberately the same ``VideoFilterPipeline`` the export uses rather than a label drawn
     /// over the player in SwiftUI: a preview that is a re-implementation is a preview that can
     /// quietly stop matching what actually gets written to the file.
-    func setWatermark(_ handle: String?) {
-        watermarkSwitch.set(handle)
+    func setWatermark(_ watermark: Watermark?) {
+        watermarkSwitch.set(watermark)
         applyWatermark()
+    }
+
+    /// Ekrandaki videonun kendisi ve o anki konumu, ya da ekranda video yoksa nil.
+    ///
+    /// Ayarlar'daki filigran önizlemesi bu anın karesini buradan alıyor. Varlığın kendisinden, ekrandaki
+    /// görüntüden değil: filigran açıksa o görüntüde eski etiket zaten basılı ve önizlemede iki etiket
+    /// üst üste dururdu. Varlığın kendisinde bileşim yok.
+    func visibleVideo() -> (asset: AVAsset, time: CMTime)? {
+        guard visibleSlot >= 0, let item = players[visibleSlot].currentItem else { return nil }
+        return (item.asset, players[visibleSlot].currentTime())
     }
 
     func pauseAll() {

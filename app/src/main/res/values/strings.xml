@@ -41,6 +41,18 @@
     <string name="settings_logout_title">Çıkış yapılsın mı?</string>
     <string name="settings_logout_body">Bu telefondaki oturum kapanır. Başka bir hesapla girebilirsin.</string>
     <string name="settings_privacy">Gizlilik politikası</string>
+    <string name="settings_watermark">Filigran</string>
+    <string name="settings_watermark_look">Renk</string>
+    <string name="settings_watermark_placement">Konum</string>
+    <string name="settings_watermark_hint_on">Seçtiğin biçim hem oynatıcıda hem dışa aktarılan videoda görünür.</string>
+    <string name="settings_watermark_hint_off">Filigran şu an kapalı. Videonun sağındaki filigran düğmesiyle açılır; seçtiğin biçim hem oynatıcıda hem dışa aktarılan videoda görünür.</string>
+    <string name="watermark_look_dark">Koyu</string>
+    <string name="watermark_look_yellow">Sarı</string>
+    <string name="watermark_look_light">Beyaz</string>
+    <string name="watermark_look_shadow">Gölgeli</string>
+    <string name="watermark_placement_wander">Gezinen</string>
+    <string name="watermark_placement_top">Üstte sabit</string>
+    <string name="watermark_placement_center">Ortada</string>
 
     <!-- Actions -->
     <string name="download">İndir</string>
@@ -68,6 +80,8 @@
     <string name="plates_thorough">Plaka taraması: titiz — daha çok plaka bulur, yaklaşık iki kat sürer</string>
     <string name="watermark_toggle">Filigran</string>
     <string name="watermark_on">Filigran açık — hesap adı videonun üzerinde gezinecek</string>
+    <string name="watermark_on_top">Filigran açık — hesap adı videonun üstünde sabit duracak</string>
+    <string name="watermark_on_center">Filigran açık — hesap adı videonun ortasında duracak</string>
     <string name="watermark_off">Filigran kapalı</string>
     <string name="face_blur_on">Yüz filtresi açık — dışa aktarılan videolarda yüzler gizlenecek</string>
     <string name="face_blur_off">Yüz filtresi kapalı</string>
@@ -162,7 +176,7 @@
 
     <string name="tour_face_detail">Dışa aktarılan videoda yüzleri bulanıklaştırır.</string>
     <string name="tour_plate_detail">Plakaları bulanıklaştırır. Uzun basmak hızlı ile titiz arasında geçiş yapar; köşedeki şimşek hızlı olduğunu gösterir.</string>
-    <string name="tour_watermark_detail">Videoya hesap filigranı basar. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur.</string>
+    <string name="tour_watermark_detail">Videoya hesap filigranı basar; rengini ve yerini Ayarlar\'dan seçersin. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur.</string>
     <string name="tour_censor_detail">Küfürleri bipler. Uzun basmak otomatik ile elle arasında geçiş yapar; ilk açılışta model dosyalarını indirir.</string>
     <string name="tour_download_detail">Videoyu seçili filtrelerle telefona kaydeder.</string>
     <string name="tour_story_detail">Videoyu doğrudan Instagram Hikaye düzenleyicisine verir.</string>

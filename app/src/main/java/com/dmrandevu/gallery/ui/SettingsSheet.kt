@@ -1,12 +1,18 @@
 package com.dmrandevu.gallery.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -17,10 +23,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,16 +38,32 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.ServiceLocator
 import com.dmrandevu.gallery.data.PasswordChangeException
 import com.dmrandevu.gallery.data.UnauthorizedException
+import com.dmrandevu.gallery.media.watermark.Watermark
+import com.dmrandevu.gallery.media.watermark.WatermarkLook
+import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
+import com.dmrandevu.gallery.media.watermark.WatermarkStyle
 import kotlinx.coroutines.launch
 
 /** Yeni şifrenin asgari uzunluğu; sunucudaki kuralın (AdminCredentialsManager) aynısı. */
@@ -53,7 +79,11 @@ private const val MIN_PASSWORD_LENGTH = 10
 private const val PRIVACY_POLICY_URL = "https://cheto.ai/privacy"
 
 /**
- * Ayarlar: hesap bilgisi, şifre değiştirme, çıkış, gizlilik politikası ve sürüm.
+ * Ayarlar: hesap bilgisi, filigranın biçimi, şifre değiştirme, çıkış, gizlilik politikası ve sürüm.
+ *
+ * FİLİGRAN: açıp kapatmak videonun yanındaki düğmede kalıyor (her video için düşünülen bir şey);
+ * rengi ve yeri ise bir kere seçilip unutulan bir şey olduğu için burada. Seçim ViewModel
+ * üzerinden gidiyor ki arkadaki oynatıcı yeni biçimi hemen göstersin.
  *
  * NEDEN ALT SAYFA: uygulamanın başka hiçbir ayar ekranı yok, ve tek amacı videoları gezmek olan
  * bir ekranın üstüne tam sayfa bir ekran eklemek gezinmeyi bozardı. Başlıktaki dişli açıyor.
@@ -69,6 +99,10 @@ private const val PRIVACY_POLICY_URL = "https://cheto.ai/privacy"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
+    watermarkOn: Boolean,
+    watermarkStyle: WatermarkStyle,
+    onWatermarkStyle: (WatermarkStyle) -> Unit,
+    loadPreviewFrame: suspend () -> PreviewFrame?,
     onDismiss: () -> Unit,
     onLoggedOut: () -> Unit,
     onSessionLost: () -> Unit
@@ -94,6 +128,10 @@ fun SettingsSheet(
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+
+    // Sayfa açılınca bir kez: arkadaki videonun o anki karesi. Gelene kadar önizleme düz zeminde.
+    var previewFrame by remember { mutableStateOf<PreviewFrame?>(null) }
+    LaunchedEffect(Unit) { previewFrame = loadPreviewFrame() }
 
     val mismatch = repeat.isNotEmpty() && new != repeat
     val canSubmit = !busy && current.isNotEmpty() && new.length >= MIN_PASSWORD_LENGTH && new == repeat
@@ -145,6 +183,16 @@ fun SettingsSheet(
 
             InfoRow(stringResource(R.string.settings_user), settings.adminUsername)
             InfoRow(stringResource(R.string.settings_instagram), "@${settings.igUsername}")
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+            WatermarkSection(
+                handle = settings.igUsername,
+                on = watermarkOn,
+                style = watermarkStyle,
+                frame = previewFrame,
+                onStyle = onWatermarkStyle
+            )
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
 
@@ -255,6 +303,176 @@ fun SettingsSheet(
         )
     }
 }
+
+/**
+ * Filigranın önizlemesi, rengi (2×2 örnek) ve yeri (üçlü seçici).
+ *
+ * NEDEN ÖNİZLEME: sayfa videonun üstünü kapatıyor, örnekler de yalnızca rengi gösteriyor; yerin
+ * ve boyun nasıl durduğu ancak bir video karesinin üstünde görülüyor. Seçim değiştikçe önizleme
+ * de değişiyor.
+ *
+ * Örnekler hesabın gerçek adıyla, koyudan açığa geçen bir zemin üstünde çiziliyor: gölgeli beyaz
+ * düz koyu bir zeminde hep iyi görünür, asıl soru açık bir gökyüzünde okunup okunmadığı.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WatermarkSection(
+    handle: String,
+    on: Boolean,
+    style: WatermarkStyle,
+    frame: PreviewFrame?,
+    onStyle: (WatermarkStyle) -> Unit
+) {
+    val label = Watermark(handle).label
+    Text(
+        text = stringResource(R.string.settings_watermark),
+        style = MaterialTheme.typography.titleSmall
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val landscape = frame != null && frame.image.width > frame.image.height
+        WatermarkPreview(
+            watermark = Watermark(handle, style),
+            frame = frame,
+            modifier = Modifier.fillMaxWidth(if (landscape) 1f else 0.5f)
+        )
+    }
+    Text(
+        text = stringResource(R.string.settings_watermark_look),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
+    )
+    WatermarkLook.entries.chunked(2).forEach { row ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            row.forEach { look ->
+                LookSwatch(
+                    look = look,
+                    label = label,
+                    selected = look == style.look,
+                    onClick = { onStyle(style.copy(look = look)) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+    Text(
+        text = stringResource(R.string.settings_watermark_placement),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+    )
+    val placements = WatermarkPlacement.entries
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        placements.forEachIndexed { index, placement ->
+            SegmentedButton(
+                selected = placement == style.placement,
+                onClick = { onStyle(style.copy(placement = placement)) },
+                shape = SegmentedButtonDefaults.itemShape(index, placements.size)
+            ) {
+                Text(stringResource(placement.title), maxLines = 1)
+            }
+        }
+    }
+
+    Text(
+        text = stringResource(
+            if (on) R.string.settings_watermark_hint_on else R.string.settings_watermark_hint_off
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+}
+
+@Composable
+private fun LookSwatch(
+    look: WatermarkLook,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .background(Brush.horizontalGradient(listOf(Color(0xFF2E3A46), Color(0xFFC9D3DA)))),
+            contentAlignment = Alignment.Center
+        ) {
+            val band = look.band
+            Text(
+                text = label,
+                color = Color(look.text),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = if (look.shadow) {
+                    TextStyle(shadow = Shadow(Color(0xCC000000), Offset(0f, 2f), blurRadius = 4f))
+                } else {
+                    TextStyle.Default
+                },
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .alpha(look.opacity)
+                    .then(
+                        if (band != null) {
+                            Modifier.background(Color(band), RoundedCornerShape(4.dp))
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Text(
+            text = stringResource(look.title),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+private val WatermarkLook.title: Int
+    get() = when (this) {
+        WatermarkLook.DARK -> R.string.watermark_look_dark
+        WatermarkLook.YELLOW -> R.string.watermark_look_yellow
+        WatermarkLook.LIGHT -> R.string.watermark_look_light
+        WatermarkLook.SHADOW -> R.string.watermark_look_shadow
+    }
+
+private val WatermarkPlacement.title: Int
+    get() = when (this) {
+        WatermarkPlacement.WANDER -> R.string.watermark_placement_wander
+        WatermarkPlacement.TOP -> R.string.watermark_placement_top
+        WatermarkPlacement.CENTER -> R.string.watermark_placement_center
+    }
 
 @Composable
 private fun InfoRow(label: String, value: String) {

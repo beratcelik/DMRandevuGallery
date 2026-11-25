@@ -749,7 +749,16 @@ struct VideoPageView: View {
 
             toggle(icon: "signature", on: model.watermark) {
                 model.setWatermark(!model.watermark)
-                model.toast = model.watermark ? Strings.watermarkOn : Strings.watermarkOff
+                // "Gezinecek" yalnızca gezinen filigran için doğru; sabit olan başka bir şey söylüyor.
+                model.toast = if !model.watermark {
+                    Strings.watermarkOff
+                } else {
+                    switch model.watermarkStyle.placement {
+                    case .wander: Strings.watermarkOn
+                    case .top: Strings.watermarkOnTop
+                    case .center: Strings.watermarkOnCenter
+                    }
+                }
             }
             .accessibilityIdentifier("toggleWatermark")
 

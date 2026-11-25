@@ -228,8 +228,7 @@ fun CaptionSheet(
                                         blurFaces = settings.blurFaces,
                                         blurPlates = settings.blurPlates,
                                         fastPlates = settings.fastPlates,
-                                        watermarkHandle = settings.igUsername
-                                            .takeIf { settings.watermark && it.isNotBlank() },
+                                        watermark = settings.activeWatermark(),
                                         censorAudio = settings.censorAudio,
                                         censorInsults = settings.censorInsults,
                                         // ELLE İŞARETLEME KİPİ DE GEÇİYOR. Atlandığında varsayılan

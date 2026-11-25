@@ -2,6 +2,10 @@ package com.dmrandevu.gallery.data
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.dmrandevu.gallery.media.watermark.Watermark
+import com.dmrandevu.gallery.media.watermark.WatermarkLook
+import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
+import com.dmrandevu.gallery.media.watermark.WatermarkStyle
 
 /** Remembers everything needed to log back in except the password. */
 class SettingsStore(private val prefs: SharedPreferences) {
@@ -67,6 +71,26 @@ class SettingsStore(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_WATERMARK, DEFAULT_WATERMARK)
         set(value) = prefs.edit { putBoolean(KEY_WATERMARK, value) }
 
+    /** Filigranın rengi ve yeri (Ayarlar). Hiç seçilmemişse bugünkü gezinen koyu etiket. */
+    var watermarkStyle: WatermarkStyle
+        get() = WatermarkStyle(
+            look = WatermarkLook.fromId(prefs.getString(KEY_WATERMARK_LOOK, null)),
+            placement = WatermarkPlacement.fromId(prefs.getString(KEY_WATERMARK_PLACEMENT, null))
+        )
+        set(value) = prefs.edit {
+            putString(KEY_WATERMARK_LOOK, value.look.id)
+            putString(KEY_WATERMARK_PLACEMENT, value.placement.id)
+        }
+
+    /**
+     * Basılacak filigran, ya da kapalıysa null. Önizleme de, her dışa aktarma da buradan alıyor.
+     *
+     * NEDEN TEK YERDE: Caption sayfası ExportOptions'ı kendisi kuruyor (ViewModel'i yok). Ayrı
+     * ayrı kurulduğunda biri bir alanı unutuyordu — elle işaretleme kipi tam böyle düşmüştü.
+     */
+    fun activeWatermark(): Watermark? =
+        igUsername.takeIf { watermark && it.isNotBlank() }?.let { Watermark(it, watermarkStyle) }
+
     /**
      * Akış tanıtımının en son gösterildiği yapı ("1.0+1"); boş ise hiç gösterilmedi.
      *
@@ -97,6 +121,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
         private const val KEY_BLUR_PLATES = "blur_plates"
         private const val KEY_FAST_PLATES = "fast_plates"
         private const val KEY_WATERMARK = "watermark"
+        private const val KEY_WATERMARK_LOOK = "watermark_look"
+        private const val KEY_WATERMARK_PLACEMENT = "watermark_placement"
         private const val KEY_TOUR_BUILD = "tour_shown_build"
         private const val KEY_CENSOR_AUDIO = "censor_audio"
         private const val KEY_CENSOR_INSULTS = "censor_insults"

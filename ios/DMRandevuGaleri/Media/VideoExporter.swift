@@ -104,7 +104,7 @@ final class VideoExporter {
         // whole video to change nothing.
         let coverage = (blurred?.isEmpty == false) ? blurred : nil
         let censoring = (plan?.isEmpty == false) ? plan : nil
-        if coverage == nil && options.watermarkHandle == nil && censoring == nil {
+        if coverage == nil && options.watermark == nil && censoring == nil {
             return .nothingToDo
         }
 
@@ -113,7 +113,7 @@ final class VideoExporter {
             try await VideoFilterPipeline.composition(
                 for: source,
                 blur: coverage,
-                watermark: options.watermarkHandle
+                watermark: options.watermark
             )
         }
 

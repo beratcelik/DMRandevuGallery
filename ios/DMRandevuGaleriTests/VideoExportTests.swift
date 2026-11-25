@@ -102,17 +102,59 @@ final class VideoExportTests: XCTestCase {
     // MARK: - Watermark
 
     func testWatermarkKeepsTheVideoIntact() async throws {
+        // Her renk bir kez, konumlar arasında dolaşarak: dördü de aynı yoldan geçiyor ama her biri
+        // ayrı çiziliyor (şeritsiz gölgeli olan tuvali büyütüyor, ortadaki daha büyük yazıyla).
+        let styles = [
+            WatermarkStyle.default,
+            WatermarkStyle(look: .yellow, placement: .top),
+            WatermarkStyle(look: .light, placement: .center),
+            WatermarkStyle(look: .shadow, placement: .top)
+        ]
+        for style in styles {
+            try await assertExportsIntact(style)
+        }
+    }
+
+    /// Sarı etiket gerçekten basılıyor ve `.top`'un dediği yerde duruyor: aynı karede, karenin üst
+    /// üçte birinde sarı piksel sayısı belirgin biçimde artıyor, alt yarıda artmıyor.
+    func testYellowLabelLandsAtTheTop() async throws {
+        let input = try sampleVideo()
+        let output = try scratch("watermark-yellow.mp4")
+
+        let result = try await exporter.export(
+            input: input,
+            output: output,
+            options: ExportOptions(
+                watermark: Watermark(
+                    handle: "trafik_cezasi",
+                    style: WatermarkStyle(look: .yellow, placement: .top)
+                )
+            )
+        ) { _ in }
+        guard case .exported(let url, _, _) = result else {
+            return XCTFail("A watermark always changes the picture, so this must re-encode")
+        }
+
+        let before = try await frame(at: 1, of: input)
+        let after = try await frame(at: 1, of: url)
+        let topGain = yellowPixels(after, rows: 0..<(1.0 / 3)) - yellowPixels(before, rows: 0..<(1.0 / 3))
+        let bottomGain = yellowPixels(after, rows: 0.5..<1) - yellowPixels(before, rows: 0.5..<1)
+        XCTAssertGreaterThan(topGain, 500, "no yellow label in the top third")
+        XCTAssertLessThan(bottomGain, topGain / 10, "yellow appeared in the bottom half")
+    }
+
+    private func assertExportsIntact(_ style: WatermarkStyle) async throws {
         let input = try sampleVideo()
         let output = try scratch("watermark.mp4")
 
         let result = try await exporter.export(
             input: input,
             output: output,
-            options: ExportOptions(watermarkHandle: "trafik_cezasi")
+            options: ExportOptions(watermark: Watermark(handle: "trafik_cezasi", style: style))
         ) { _ in }
 
         guard case .exported(let url, _, _) = result else {
-            return XCTFail("A watermark always changes the picture, so this must re-encode")
+            return XCTFail("A watermark always changes the picture, so this must re-encode (\(style))")
         }
 
         let original = AVURLAsset(url: input)
@@ -154,6 +196,43 @@ final class VideoExportTests: XCTestCase {
     }
 
     // MARK: - Measuring
+
+    /// The frame at `seconds`, upright as a viewer sees it.
+    private func frame(at seconds: Double, of url: URL) async throws -> CGImage {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        return try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+    }
+
+    /// Sarıya yakın piksel sayısı, karenin `rows` yükseklik bandında (0 = üst kenar).
+    private func yellowPixels(_ image: CGImage, rows: Range<Double>) -> Int {
+        let width = image.width
+        let height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        // A bitmap context's memory starts at the top row, whatever its drawing coordinates say.
+        var count = 0
+        for y in Int(Double(height) * rows.lowerBound)..<Int(Double(height) * rows.upperBound) {
+            for x in 0..<width {
+                let i = (y * width + x) * 4
+                if pixels[i] > 190 && pixels[i + 1] > 160 && pixels[i + 2] < 90 { count += 1 }
+            }
+        }
+        return count
+    }
 
     /// Faces the detector finds across the clip, sampled at a fixed rate.
     private func faceCount(in url: URL) async throws -> Int {

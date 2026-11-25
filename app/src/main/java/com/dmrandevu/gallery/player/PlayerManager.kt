@@ -15,7 +15,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import com.dmrandevu.gallery.media.watermark.WanderingWatermark
+import com.dmrandevu.gallery.media.watermark.Watermark
+import com.dmrandevu.gallery.media.watermark.WatermarkOverlay
 import okhttp3.OkHttpClient
 
 /** Why a video stopped, which is what decides whether the operator is offered another go at it. */
@@ -98,13 +99,13 @@ class PlayerManager(
     /** Which slot is on screen. The other one is only pre-buffering and stays effect-free. */
     private var visibleSlot = -1
 
-    private var watermarkHandle: String? = null
+    private var watermark: Watermark? = null
 
     /**
      * The watermark each slot was *prepared* with, which is not the same as the one it was last
      * asked for: video effects only take hold when they are set before prepare().
      */
-    private val slotWatermark = arrayOfNulls<String>(POOL_SIZE)
+    private val slotWatermark = arrayOfNulls<Watermark>(POOL_SIZE)
 
     /** The player currently holding [key], claiming the least recently used slot if it has none. */
     fun playerFor(key: String): ExoPlayer = players[claim(key)]
@@ -166,7 +167,7 @@ class PlayerManager(
     fun play(key: String, url: String) {
         val index = claim(key)
         visibleSlot = index
-        load(index, url, watermarkHandle)
+        load(index, url, watermark)
         players.forEachIndexed { i, other -> if (i != index) other.playWhenReady = false }
         players[index].playWhenReady = true
     }
@@ -199,7 +200,7 @@ class PlayerManager(
      * so was never prepared again, leaving the operator with black for the rest of the session
      * even when the video behind it was perfectly good.
      */
-    private fun load(index: Int, url: String, watermark: String?) {
+    private fun load(index: Int, url: String, watermark: Watermark?) {
         var player = players[index]
         val failed = player.playerError != null
         if (slots.urlAt(index) == url && slotWatermark[index] == watermark && !failed) return
@@ -225,7 +226,7 @@ class PlayerManager(
             slots.markUsesGl(index)
             player.setVideoEffects(
                 if (watermark == null) emptyList()
-                else listOf(OverlayEffect(listOf(WanderingWatermark(watermark))))
+                else listOf(OverlayEffect(listOf(WatermarkOverlay(watermark))))
             )
         }
 
@@ -240,24 +241,40 @@ class PlayerManager(
     }
 
     /**
-     * Shows [handle]'s watermark over playback, or clears it when null.
+     * Shows [watermark] over playback, or clears it when null. A change of colour or place counts
+     * as a change, like switching it on.
      *
-     * Deliberately the same [WanderingWatermark] the export uses rather than something drawn over
+     * Deliberately the same [WatermarkOverlay] the export uses rather than something drawn over
      * the player in Compose: a preview that is a re-implementation is a preview that can quietly
      * stop matching what actually gets written to the file.
      *
      * Only the slot on screen is touched. The other one is pre-buffering with no surface of its
      * own, and it picks the watermark up when [play] brings it forward.
      */
-    fun setWatermark(handle: String?) {
-        if (watermarkHandle == handle) return
-        watermarkHandle = handle
+    fun setWatermark(watermark: Watermark?) {
+        if (this.watermark == watermark) return
+        this.watermark = watermark
         val index = visibleSlot.takeIf { it >= 0 } ?: return
         val url = slots.urlAt(index) ?: return
         val resume = players[index].playWhenReady
-        load(index, url, handle)
+        load(index, url, watermark)
         players[index].playWhenReady = resume
     }
+
+    /**
+     * Ekrandaki videonun adresi ve konumu, ya da ekranda video yoksa null.
+     *
+     * Ayarlar'daki filigran önizlemesi bu anın karesini kaynaktan alıyor. Ekrandaki görüntüden
+     * değil: filigran açıksa o görüntüde eski etiket zaten basılı ve önizlemede iki etiket üst
+     * üste dururdu.
+     */
+    fun visibleVideo(): VisibleVideo? {
+        val index = visibleSlot.takeIf { it >= 0 } ?: return null
+        val url = slots.urlAt(index) ?: return null
+        return VisibleVideo(url, players[index].currentPosition)
+    }
+
+    data class VisibleVideo(val url: String, val positionMs: Long)
 
     /**
      * A 401 is the session dying. Any other 4xx is the CDN turning the link itself down, which is

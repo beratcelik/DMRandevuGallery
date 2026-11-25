@@ -47,6 +47,24 @@ visible to them.
 Per video: save to the phone gallery, hand straight to Instagram Stories, prepare for Reels,
 or generate an AI caption.
 
+The watermark is switched on and off with its button on the filter rail; how it looks is picked
+once, in Settings. Four colours — a dark band with white text (the original), black on yellow,
+black on white, and white text with a shadow and no band — and three places: drifting around the
+frame (the default), fixed at the top just below the Reels header, or large and faint in the
+centre. Drifting stays the default because a fixed watermark is one crop away from gone. The
+choice is stored as `watermark_look` / `watermark_placement`, with the same values on both
+platforms; an unknown or missing value falls back to the original look, so an update changes
+nothing until someone picks. The player shows the chosen style through the same overlay the
+export uses, and `WatermarkLayout` (`WatermarkStyle.kt` / `WatermarkStyle.swift`) holds the
+placement maths both share.
+
+Settings covers the video, so the watermark section opens with a preview of its own: a still of
+the video on screen, at the moment it was paused on, with the label drawn over it as the export
+would draw it — the same label image, size and place, drifting at its real pace when drifting is
+picked. The still is read from the source rather than from the screen, because with the
+watermark on the screen already carries the old label. Until it arrives, or if it cannot be read,
+the preview sits on a plain gradient.
+
 ## Server
 
 The app is a client for an existing DMRandevu deployment — it has no backend of its own and

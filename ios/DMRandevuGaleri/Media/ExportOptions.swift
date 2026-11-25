@@ -9,8 +9,8 @@ struct ExportOptions: Equatable {
     var blurPlates = false
     /// Whether the plate pass runs at the quicker, less thorough setting.
     var fastPlates = true
-    /// Account handle to burn into the picture, or nil to leave the video unmarked.
-    var watermarkHandle: String?
+    /// Account handle to burn into the picture and how it looks, or nil to leave the video unmarked.
+    var watermark: Watermark?
     /// Beep over Turkish swearing, leaving the background sound playing underneath.
     var censorAudio = false
     /// Whether milder insults are beeped too, or only outright profanity.
@@ -21,7 +21,7 @@ struct ExportOptions: Equatable {
     var manualWindows: [CensorWindow] = []
 
     var changesNothing: Bool {
-        !blurFaces && !blurPlates && watermarkHandle == nil && !censorAudio
+        !blurFaces && !blurPlates && watermark == nil && !censorAudio
     }
 
     static let none = ExportOptions()

@@ -93,6 +93,7 @@ import com.dmrandevu.gallery.data.saysSomething
 import com.dmrandevu.gallery.data.UnauthorizedException
 import com.dmrandevu.gallery.media.InstagramSharing
 import com.dmrandevu.gallery.media.VideoExporter
+import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
 import com.dmrandevu.gallery.player.PlaybackFailure
 import com.dmrandevu.gallery.player.PlayerManager
 import kotlinx.coroutines.coroutineScope
@@ -834,7 +835,13 @@ fun VideoPage(
                     viewModel.setWatermark(!watermark)
                     Toast.makeText(
                         context,
-                        if (watermark) R.string.watermark_off else R.string.watermark_on,
+                        if (watermark) R.string.watermark_off
+                        // "Gezinecek" yalnızca gezinen filigran için doğru; sabit olan başka bir şey söylüyor.
+                        else when (viewModel.watermarkStyle.value.placement) {
+                            WatermarkPlacement.WANDER -> R.string.watermark_on
+                            WatermarkPlacement.TOP -> R.string.watermark_on_top
+                            WatermarkPlacement.CENTER -> R.string.watermark_on_center
+                        },
                         Toast.LENGTH_SHORT
                     ).show()
                 }

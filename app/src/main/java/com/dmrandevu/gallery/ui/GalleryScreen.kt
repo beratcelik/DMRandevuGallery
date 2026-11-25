@@ -137,8 +137,9 @@ fun GalleryScreen(
 
     // Preview the watermark on the players themselves, so what plays here is what gets exported.
     val watermark by viewModel.watermark.collectAsStateWithLifecycle()
-    LaunchedEffect(watermark, playerManager) {
-        playerManager.setWatermark(viewModel.watermarkHandle())
+    val watermarkStyle by viewModel.watermarkStyle.collectAsStateWithLifecycle()
+    LaunchedEffect(watermark, watermarkStyle, playerManager) {
+        playerManager.setWatermark(viewModel.activeWatermark())
     }
 
     LaunchedEffect(viewModel) {
@@ -277,6 +278,12 @@ fun GalleryScreen(
 
             if (viewModel.settingsOpen) {
                 SettingsSheet(
+                    watermarkOn = watermark,
+                    watermarkStyle = watermarkStyle,
+                    onWatermarkStyle = viewModel::setWatermarkStyle,
+                    loadPreviewFrame = {
+                        playerManager.visibleVideo()?.let { grabPreviewFrame(it.url, it.positionMs) }
+                    },
                     onDismiss = { viewModel.settingsOpen = false },
                     onLoggedOut = {
                         viewModel.settingsOpen = false

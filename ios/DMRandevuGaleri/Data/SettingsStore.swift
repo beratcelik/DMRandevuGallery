@@ -64,6 +64,28 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: Key.watermark) }
     }
 
+    /// Filigranın rengi ve yeri (Ayarlar). Hiç seçilmemişse bugünkü gezinen koyu etiket.
+    var watermarkStyle: WatermarkStyle {
+        get {
+            WatermarkStyle(
+                look: .from(id: defaults.string(forKey: Key.watermarkLook)),
+                placement: .from(id: defaults.string(forKey: Key.watermarkPlacement))
+            )
+        }
+        set {
+            defaults.set(newValue.look.rawValue, forKey: Key.watermarkLook)
+            defaults.set(newValue.placement.rawValue, forKey: Key.watermarkPlacement)
+        }
+    }
+
+    /// Basılacak filigran, ya da kapalıysa nil. Önizleme de, her dışa aktarma da buradan alıyor.
+    ///
+    /// NEDEN TEK YERDE: Caption sayfası ExportOptions'ı kendisi kuruyor (ViewModel'i yok). Ayrı ayrı
+    /// kurulduğunda biri bir alanı unutuyordu — Android'de elle işaretleme kipi tam böyle düşmüştü.
+    func activeWatermark() -> Watermark? {
+        watermark && !igUsername.isEmpty ? Watermark(handle: igUsername, style: watermarkStyle) : nil
+    }
+
     /// Akış tanıtımının en son gösterildiği yapı ("1.0+1"); boş ise hiç gösterilmedi.
     ///
     /// BAYRAK DEĞİL YAPI ADI: hareketler değiştiğinde yapı numarası artırılarak tanıtım bir kez
@@ -105,6 +127,8 @@ final class SettingsStore {
         static let blurPlates = "blur_plates"
         static let fastPlates = "fast_plates"
         static let watermark = "watermark"
+        static let watermarkLook = "watermark_look"
+        static let watermarkPlacement = "watermark_placement"
         static let censorAudio = "censor_audio"
         static let censorInsults = "censor_insults"
         static let censorByHand = "censor_by_hand"

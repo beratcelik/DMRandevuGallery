@@ -201,9 +201,7 @@ struct CaptionSheetView: View {
                         blurFaces: settings.blurFaces,
                         blurPlates: settings.blurPlates,
                         fastPlates: settings.fastPlates,
-                        watermarkHandle: settings.watermark && !settings.igUsername.isEmpty
-                            ? settings.igUsername
-                            : nil,
+                        watermark: settings.activeWatermark(),
                         censorAudio: settings.censorAudio,
                         censorInsults: settings.censorInsults,
                         censorByHand: settings.censorByHand,

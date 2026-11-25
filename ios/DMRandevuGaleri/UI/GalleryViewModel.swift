@@ -43,6 +43,7 @@ final class GalleryViewModel {
     private(set) var blurPlates: Bool
     private(set) var fastPlates: Bool
     private(set) var watermark: Bool
+    private(set) var watermarkStyle: WatermarkStyle
     private(set) var censorAudio: Bool
     private(set) var censorByHand: Bool
 
@@ -123,6 +124,7 @@ final class GalleryViewModel {
         blurPlates = settings.blurPlates
         fastPlates = settings.fastPlates
         watermark = settings.watermark
+        watermarkStyle = settings.watermarkStyle
         censorAudio = settings.censorAudio
         censorByHand = settings.censorByHand
     }
@@ -729,6 +731,11 @@ final class GalleryViewModel {
         watermark = enabled
     }
 
+    func setWatermarkStyle(_ style: WatermarkStyle) {
+        settings.watermarkStyle = style
+        watermarkStyle = style
+    }
+
     func setCensorAudio(_ enabled: Bool) {
         settings.censorAudio = enabled
         censorAudio = enabled
@@ -760,10 +767,9 @@ final class GalleryViewModel {
     /// a swipe would be worse than the extra bookkeeping.
     private(set) var markRevision = 0
 
-    /// The handle to burn in, or nil when the watermark is off. Drives preview and export alike.
-    func watermarkHandle() -> String? {
-        let handle = settings.igUsername
-        return watermark && !handle.isEmpty ? handle : nil
+    /// What to burn in, or nil when the watermark is off. Drives preview and export alike.
+    func activeWatermark() -> Watermark? {
+        settings.activeWatermark()
     }
 
     /// What the export buttons should ask for, given how the toggles are set.
@@ -775,7 +781,7 @@ final class GalleryViewModel {
             blurFaces: blurFaces,
             blurPlates: blurPlates,
             fastPlates: fastPlates,
-            watermarkHandle: watermarkHandle(),
+            watermark: activeWatermark(),
             censorAudio: censorAudio,
             censorInsults: settings.censorInsults,
             censorByHand: censorByHand,

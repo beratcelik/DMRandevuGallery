@@ -92,6 +92,13 @@ struct GalleryView: View {
         .ignoresSafeArea()
         .sheet(isPresented: $showSettings) {
             SettingsView(
+                watermarkOn: model.watermark,
+                watermarkStyle: model.watermarkStyle,
+                onWatermarkStyle: { model.setWatermarkStyle($0) },
+                loadPreviewFrame: { [playerManager] in
+                    guard let video = playerManager?.visibleVideo() else { return nil }
+                    return await PreviewFrame.grab(from: video.asset, at: video.time)
+                },
                 onLoggedOut: {
                     showSettings = false
                     // Bekleyen bir silme ya da karar çıkış anında düşerse güvenli yönde kaybolur:
@@ -131,7 +138,11 @@ struct GalleryView: View {
         .onChange(of: model.watermark) { _, _ in
             // Preview the watermark on the players themselves, so what plays here is what gets
             // exported.
-            playerManager?.setWatermark(model.watermarkHandle())
+            playerManager?.setWatermark(model.activeWatermark())
+        }
+        .onChange(of: model.watermarkStyle) { _, _ in
+            // Ayarlar'da seçilen renk ve yer, sayfa açıkken arkadaki videoda hemen görünsün.
+            playerManager?.setWatermark(model.activeWatermark())
         }
         .onChange(of: scenePhase) { _, phase in
             // ─── CAPTION'I GERİ KOY ─────────────────────────────────────────────
@@ -256,7 +267,7 @@ struct GalleryView: View {
                 }
             }
         )
-        manager.setWatermark(model.watermarkHandle())
+        manager.setWatermark(model.activeWatermark())
         return manager
     }
 }
