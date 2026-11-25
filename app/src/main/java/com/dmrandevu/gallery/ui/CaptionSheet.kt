@@ -52,6 +52,7 @@ import com.dmrandevu.gallery.data.UnauthorizedException
 import com.dmrandevu.gallery.media.Downloader
 import com.dmrandevu.gallery.media.InstagramSharing
 import com.dmrandevu.gallery.media.ExportOptions
+import com.dmrandevu.gallery.media.subtitle.SubtitleRequest
 import com.dmrandevu.gallery.media.VideoExporter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -229,6 +230,9 @@ fun CaptionSheet(
                                         blurPlates = settings.blurPlates,
                                         fastPlates = settings.fastPlates,
                                         watermark = settings.activeWatermark(),
+                                        subtitles = settings.activeSubtitles()?.let {
+                                            SubtitleRequest(it, rawMediaUrl, conversation.salonId)
+                                        },
                                         censorAudio = settings.censorAudio,
                                         censorInsults = settings.censorInsults,
                                         // ELLE İŞARETLEME KİPİ DE GEÇİYOR. Atlandığında varsayılan

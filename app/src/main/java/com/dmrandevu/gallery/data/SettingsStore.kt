@@ -2,6 +2,7 @@ package com.dmrandevu.gallery.data
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
 import com.dmrandevu.gallery.media.watermark.WatermarkLook
 import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
@@ -83,6 +84,22 @@ class SettingsStore(private val prefs: SharedPreferences) {
         }
 
     /**
+     * Konuşmayı yazıya döküp videonun üstünde göster ve dışa aktarılana bas. Kapalı başlıyor: her
+     * açılan videonun sesi yazıya dökülmek üzere sunucuya gidiyor.
+     */
+    var subtitles: Boolean
+        get() = prefs.getBoolean(KEY_SUBTITLES, false)
+        set(value) = prefs.edit { putBoolean(KEY_SUBTITLES, value) }
+
+    /** Altyazının görünümü (Ayarlar). */
+    var subtitleStyle: SubtitleStyle
+        get() = SubtitleStyle.fromId(prefs.getString(KEY_SUBTITLE_STYLE, null))
+        set(value) = prefs.edit { putString(KEY_SUBTITLE_STYLE, value.id) }
+
+    /** Basılacak altyazının biçimi, ya da kapalıysa null; bkz. [activeWatermark] neden tek yerde. */
+    fun activeSubtitles(): SubtitleStyle? = subtitleStyle.takeIf { subtitles }
+
+    /**
      * Basılacak filigran, ya da kapalıysa null. Önizleme de, her dışa aktarma da buradan alıyor.
      *
      * NEDEN TEK YERDE: Caption sayfası ExportOptions'ı kendisi kuruyor (ViewModel'i yok). Ayrı
@@ -123,6 +140,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
         private const val KEY_WATERMARK = "watermark"
         private const val KEY_WATERMARK_LOOK = "watermark_look"
         private const val KEY_WATERMARK_PLACEMENT = "watermark_placement"
+        private const val KEY_SUBTITLES = "subtitles"
+        private const val KEY_SUBTITLE_STYLE = "subtitle_style"
         private const val KEY_TOUR_BUILD = "tour_shown_build"
         private const val KEY_CENSOR_AUDIO = "censor_audio"
         private const val KEY_CENSOR_INSULTS = "censor_insults"

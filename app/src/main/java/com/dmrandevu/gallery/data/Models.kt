@@ -90,5 +90,18 @@ data class CaptionError(
     val message: String? = null
 )
 
+/** `/admin/transcribe`'ın cevabı: konuşma, zamanlı kelimeler olarak (altyazı için). */
+@Serializable
+data class TranscriptResponse(
+    val words: List<TranscriptWord> = emptyList()
+)
+
+@Serializable
+data class TranscriptWord(
+    val text: String,
+    val startMs: Long,
+    val endMs: Long
+)
+
 /** Thrown when the server rejects the session; the UI drops back to the login screen. */
 class UnauthorizedException : Exception("Not authenticated")

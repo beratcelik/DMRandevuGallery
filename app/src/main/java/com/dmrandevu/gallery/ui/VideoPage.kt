@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.automirrored.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Theaters
@@ -55,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +87,8 @@ import androidx.media3.ui.PlayerView
 import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.media.censor.BeepPlayer
 import com.dmrandevu.gallery.media.censor.CensorWindow
+import com.dmrandevu.gallery.media.censor.ProfanityLexicon
+import com.dmrandevu.gallery.media.subtitle.SubtitleCues
 import com.dmrandevu.gallery.ServiceLocator
 import com.dmrandevu.gallery.data.ChatChannel
 import com.dmrandevu.gallery.data.Conversation
@@ -193,6 +198,8 @@ fun VideoPage(
     val blurPlates by viewModel.blurPlates.collectAsStateWithLifecycle()
     val fastPlates by viewModel.fastPlates.collectAsStateWithLifecycle()
     val watermark by viewModel.watermark.collectAsStateWithLifecycle()
+    val subtitles by viewModel.subtitles.collectAsStateWithLifecycle()
+    val subtitleStyle by viewModel.subtitleStyle.collectAsStateWithLifecycle()
     val censorAudio by viewModel.censorAudio.collectAsStateWithLifecycle()
     val censorByHand by viewModel.censorByHand.collectAsStateWithLifecycle()
     // Non-null only while the models are coming down, which is a one-off on first use.
@@ -280,6 +287,49 @@ fun VideoPage(
 
     val currentRawUrl = conversation.urls.getOrNull(page.mediaIndex)
     val currentProxyUrl = currentRawUrl?.let(repository::proxyUrl)
+
+    // ─── ALTYAZI ─────────────────────────────────────────────────────────────
+    //
+    // Altyazı açıkken video ekrana gelince konuşması sunucudan isteniyor ve gelir gelmez
+    // oynatıcının üstünde görünüyor. Aynı sonuç dışa aktarmada da kullanılıyor (Transcripts), yani
+    // indirirken ikinci bir bekleme yok. Başka videoya geçilince istek yarıda kalmıyor; geri
+    // dönüldüğünde altyazı hazır.
+    var subtitleWords by remember(page.id) {
+        mutableStateOf(currentRawUrl?.let { ServiceLocator.transcripts.cached(it) })
+    }
+    var subtitleFailed by remember(page.id) { mutableStateOf(false) }
+    var subtitleAttempt by remember(page.id) { mutableIntStateOf(0) }
+    LaunchedEffect(page.id, subtitles, isActivePage, subtitleAttempt) {
+        val raw = currentRawUrl
+        if (!subtitles || !isActivePage || raw == null || subtitleWords != null) return@LaunchedEffect
+        subtitleFailed = false
+        try {
+            subtitleWords = ServiceLocator.transcripts.words(raw, conversation.salonId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UnauthorizedException) {
+            viewModel.reportSessionLost()
+        } catch (e: Exception) {
+            Log.w("GalleryTranscribe", "subtitles for ${page.id} failed", e)
+            subtitleFailed = true
+        }
+    }
+    // Oynatırken yalnızca sözlüğün küfür dediği kelimeler yıldızlı: bip aralıkları ancak dışa
+    // aktarırken hesaplanıyor. Dışa aktarılanda bunlara bip değen kelimeler de ekleniyor.
+    val subtitleCues = remember(subtitleWords, subtitleStyle, censorAudio) {
+        subtitleWords?.let { words ->
+            val masked = if (censorAudio) {
+                val tiers = buildSet {
+                    add(ProfanityLexicon.Tier.PROFANITY)
+                    if (ServiceLocator.settings.censorInsults) add(ProfanityLexicon.Tier.INSULT)
+                }
+                ProfanityLexicon().hits(words.map { it.text }, tiers)
+            } else {
+                emptySet()
+            }
+            SubtitleCues.build(words, subtitleStyle, masked)
+        }
+    }
 
     // The player has no position callback, so it gets read on a timer while this page is the one
     // on screen. Paused while scrubbing, or the thumb would fight the poll for the same value.
@@ -589,6 +639,20 @@ fun VideoPage(
                     else -> CircularProgressIndicator(color = Color.White.copy(alpha = 0.35f))
                 }
 
+                // ALTYAZI KARTIN İÇİNDE, videonun üstünde: kartla eğiliyor, ve dışa aktarmanın
+                // çizeceği yerde, aynı çizimle duruyor (bkz. SubtitlePlaybackOverlay).
+                if (isActivePage && subtitles) {
+                    SubtitlePlaybackOverlay(
+                        player = { playerManager.playerHolding(page.id) },
+                        cues = subtitleCues,
+                        style = subtitleStyle,
+                        loading = subtitleWords == null && !subtitleFailed,
+                        failed = subtitleFailed,
+                        onRetry = { subtitleAttempt++ },
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
+
                 // DAMGA KARTIN İÇİNDE: kartla birlikte eğiliyor ve onunla
                 // uçuyor. Kartın dışında, sabit dururken bir arayüz etiketi gibi
                 // görünüyordu; üstüne yapıştırılmış bir mühür gibi durması,
@@ -850,6 +914,23 @@ fun VideoPage(
                     imageVector = Icons.AutoMirrored.Filled.BrandingWatermark,
                     contentDescription = stringResource(R.string.watermark_toggle),
                     tint = if (watermark) Color.White else Color.White.copy(alpha = 0.45f)
+                )
+            }
+            IconButton(
+                modifier = Modifier.size(FILTER_TOGGLE),
+                onClick = {
+                    viewModel.setSubtitles(!subtitles)
+                    Toast.makeText(
+                        context,
+                        if (subtitles) R.string.subtitles_off else R.string.subtitles_on,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            ) {
+                Icon(
+                    imageVector = if (subtitles) Icons.Filled.Subtitles else Icons.Filled.SubtitlesOff,
+                    contentDescription = stringResource(R.string.subtitles_toggle),
+                    tint = if (subtitles) Color.White else Color.White.copy(alpha = 0.45f)
                 )
             }
             Box(

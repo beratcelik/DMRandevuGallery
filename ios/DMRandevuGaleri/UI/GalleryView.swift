@@ -99,6 +99,9 @@ struct GalleryView: View {
                     guard let video = playerManager?.visibleVideo() else { return nil }
                     return await PreviewFrame.grab(from: video.asset, at: video.time)
                 },
+                subtitlesOn: model.subtitles,
+                subtitleStyle: model.subtitleStyle,
+                onSubtitleStyle: { model.setSubtitleStyle($0) },
                 onLoggedOut: {
                     showSettings = false
                     // Bekleyen bir silme ya da karar çıkış anında düşerse güvenli yönde kaybolur:

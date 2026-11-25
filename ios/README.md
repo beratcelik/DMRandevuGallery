@@ -1,7 +1,8 @@
 # Cheto Gallery — iOS
 
 The iPhone client, feature-for-feature with the Android one: the same feed of customer videos from
-Instagram, Messenger and WhatsApp, the same three export filters (faces, plates, watermark), the
+Instagram, Messenger and WhatsApp, the same export filters (faces, plates, watermark, subtitles,
+swearing), the
 same playback controls, and the same rule that nothing leaves the app unprotected once a filter is
 on. Channels, and which of them the İhbar swipe works on (a list the server sends), are described in
 the top-level README.
@@ -121,7 +122,8 @@ Three suites:
 - **`VideoExportTests`** — measures what the export actually does to a real clip. Needs one: put a
   `sample.mp4` in the host app's Documents directory, or set `DMRANDEVU_SAMPLE_VIDEO`. Use a clip
   with both a visible face and a visible plate. The face case runs on a device only, because
-  Vision's face detector answers "could not create inference context" in the simulator.
+  Vision's face detector answers "could not create inference context" in the simulator. The
+  subtitle cases swap the server for a fixed word list and run anywhere.
 - **`DMRandevuGaleriUITests`** — drives the real app: the header and the right-edge filter rail, every toggle, tap
   to pause, press to run fast, the scrubber, vertical paging and the caption sheet. Needs a signed-in
   app (or `DMRANDEVU_USER` / `DMRANDEVU_PASS` in the runner environment) and skips otherwise.

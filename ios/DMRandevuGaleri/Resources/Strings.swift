@@ -67,6 +67,11 @@ enum Strings {
     static let watermarkOnTop = "Filigran açık — hesap adı videonun üstünde sabit duracak"
     static let watermarkOnCenter = "Filigran açık — hesap adı videonun ortasında duracak"
     static let watermarkOff = "Filigran kapalı"
+    static let subtitlesToggle = "Altyazı"
+    static let subtitlesOn = "Altyazı açık — konuşma yazıya dökülüp videonun üstünde gösterilecek, indirilene de basılacak"
+    static let subtitlesOff = "Altyazı kapalı"
+    static let subtitlesLoading = "Altyazı hazırlanıyor…"
+    static let subtitlesFailed = "Altyazı alınamadı — yeniden denemek için dokun"
     static let censorAudioToggle = "Küfür filtresi"
     static let censorAuto = "Küfür filtresi: otomatik — konuşma taranıp küfürler bulunacak"
     static let censorByHand =
@@ -142,6 +147,15 @@ enum Strings {
     static let watermarkPlacementWander = "Gezinen"
     static let watermarkPlacementTop = "Üstte sabit"
     static let watermarkPlacementCenter = "Ortada"
+    static let settingsSubtitles = "Altyazı"
+    static let settingsSubtitlesHintOn =
+        "Video açılınca konuşma yazıya dökülür; birkaç saniye içinde videonun üstünde görünür, indirilene de aynısı basılır. Küfür filtresi açıksa küfürler yıldızlı yazılır."
+    static let settingsSubtitlesHintOff =
+        "Altyazı şu an kapalı. Videonun sağındaki altyazı düğmesiyle açılır; konuşma yazıya dökülüp seçtiğin biçimde videonun üstünde gösterilir ve indirilene basılır."
+    static let subtitleStyleClassic = "Klasik"
+    static let subtitleStyleBoxed = "Kutulu"
+    static let subtitleStyleWords = "Kelime kelime"
+    static let subtitleSample = "Altyazı burada böyle görünecek. Videodaki konuşmayı takip eder."
 
     // MARK: - Kaydırarak karar
     //
@@ -214,6 +228,7 @@ enum Strings {
     static let tourFaceDetail = "Dışa aktarılan videoda yüzleri bulanıklaştırır."
     static let tourPlateDetail = "Plakaları bulanıklaştırır. Uzun basmak hızlı ile titiz arasında geçiş yapar; köşedeki şimşek hızlı olduğunu gösterir."
     static let tourWatermarkDetail = "Videoya hesap filigranı basar; rengini ve yerini Ayarlar'dan seçersin. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur."
+    static let tourSubtitlesDetail = "Konuşmayı yazıya döküp videoya basar; biçimini Ayarlar'dan seçersin. Video oynarken de görünür."
     static let tourCensorDetail = "Küfürleri bipler. Uzun basmak otomatik ile elle arasında geçiş yapar; ilk açılışta model dosyalarını indirir."
     static let tourDownloadDetail = "Videoyu seçili filtrelerle telefona kaydeder."
     static let tourStoryDetail = "Videoyu doğrudan Instagram Hikaye düzenleyicisine verir."

@@ -44,6 +44,8 @@ final class GalleryViewModel {
     private(set) var fastPlates: Bool
     private(set) var watermark: Bool
     private(set) var watermarkStyle: WatermarkStyle
+    private(set) var subtitles: Bool
+    private(set) var subtitleStyle: SubtitleStyle
     private(set) var censorAudio: Bool
     private(set) var censorByHand: Bool
 
@@ -125,6 +127,8 @@ final class GalleryViewModel {
         fastPlates = settings.fastPlates
         watermark = settings.watermark
         watermarkStyle = settings.watermarkStyle
+        subtitles = settings.subtitles
+        subtitleStyle = settings.subtitleStyle
         censorAudio = settings.censorAudio
         censorByHand = settings.censorByHand
     }
@@ -736,6 +740,16 @@ final class GalleryViewModel {
         watermarkStyle = style
     }
 
+    func setSubtitles(_ enabled: Bool) {
+        settings.subtitles = enabled
+        subtitles = enabled
+    }
+
+    func setSubtitleStyle(_ style: SubtitleStyle) {
+        settings.subtitleStyle = style
+        subtitleStyle = style
+    }
+
     func setCensorAudio(_ enabled: Bool) {
         settings.censorAudio = enabled
         censorAudio = enabled
@@ -782,6 +796,11 @@ final class GalleryViewModel {
             blurPlates: blurPlates,
             fastPlates: fastPlates,
             watermark: activeWatermark(),
+            subtitles: settings.activeSubtitles().flatMap { style in
+                let conversation = conversationKey.flatMap { key in items.first { $0.key == key } }
+                guard let conversation, conversation.urls.indices.contains(mediaIndex) else { return nil }
+                return SubtitleRequest(style: style, mediaURL: conversation.urls[mediaIndex], salonId: conversation.salonId)
+            },
             censorAudio: censorAudio,
             censorInsults: settings.censorInsults,
             censorByHand: censorByHand,

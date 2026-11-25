@@ -1,6 +1,7 @@
 package com.dmrandevu.gallery.media
 
 import com.dmrandevu.gallery.media.censor.CensorWindow
+import com.dmrandevu.gallery.media.subtitle.SubtitleRequest
 import com.dmrandevu.gallery.media.watermark.Watermark
 
 /**
@@ -16,6 +17,11 @@ data class ExportOptions(
     val fastPlates: Boolean = true,
     /** Account handle to burn into the picture and how it looks, or null to leave the video unmarked. */
     val watermark: Watermark? = null,
+    /**
+     * Konuşmayı yazıya döküp bu biçimde videoya bas, ya da null. Biplenen kelimeler altyazıda
+     * yıldızlı.
+     */
+    val subtitles: SubtitleRequest? = null,
     /** Beep over Turkish swearing, leaving the background sound playing underneath. */
     val censorAudio: Boolean = false,
     /** Whether milder insults are beeped too, or only outright profanity. */
@@ -30,7 +36,7 @@ data class ExportOptions(
     val manualWindows: List<CensorWindow> = emptyList()
 ) {
     val changesNothing: Boolean
-        get() = !blurFaces && !blurPlates && watermark == null && !censorAudio
+        get() = !blurFaces && !blurPlates && watermark == null && subtitles == null && !censorAudio
 
     companion object {
         val NONE = ExportOptions()

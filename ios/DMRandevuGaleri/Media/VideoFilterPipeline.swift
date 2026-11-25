@@ -17,13 +17,14 @@ enum VideoFilterPipeline {
     static func composition(
         for asset: AVAsset,
         blur: BlurTimeline?,
-        watermark: Watermark?
+        watermark: Watermark?,
+        subtitles: SubtitleOverlay? = nil
     ) async throws -> AVMutableVideoComposition? {
         let mosaic = try blur.flatMap { timeline -> MosaicRenderer? in
             timeline.isEmpty ? nil : try MosaicRenderer(timeline: timeline)
         }
         let mark = watermark.map { WatermarkOverlay(watermark: $0) }
-        guard mosaic != nil || mark != nil else { return nil }
+        guard mosaic != nil || mark != nil || subtitles != nil else { return nil }
 
         let composition = try await AVMutableVideoComposition.videoComposition(
             with: asset
@@ -34,6 +35,8 @@ enum VideoFilterPipeline {
             let timeUS = request.compositionTime.microseconds ?? 0
             var image = request.sourceImage
             if let mosaic { image = mosaic.apply(to: image, at: timeUS) }
+            if let subtitles { image = subtitles.apply(to: image, at: timeUS) }
+            // Filigran en üstte: bir altyazı onu örtmesin.
             if let mark { image = mark.apply(to: image, at: timeUS) }
             request.finish(with: image, context: nil)
         }

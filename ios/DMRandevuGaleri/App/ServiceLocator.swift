@@ -18,6 +18,9 @@ enum ServiceLocator {
     /// Stretches the operator marked by hand, for clips the recognizer cannot place.
     static let manualMarks = ManualMarks()
 
+    /// Videoların konuşması (altyazı); oynatma ve dışa aktarma aynı önbelleği kullanıyor.
+    private(set) static var transcripts: Transcripts!
+
     private(set) static var exporter: VideoExporter!
     private(set) static var downloader: Downloader!
 
@@ -39,7 +42,9 @@ enum ServiceLocator {
 
         repository = GalleryRepository(session: session, settings: settings, cookies: cookies)
         ihbarRepository = IhbarRepository(session: session, settings: settings)
-        exporter = VideoExporter(audioCensor: AudioCensor(models: censorModels))
+        transcripts = Transcripts(repository: repository, session: session)
+        // Oynatırken alınmışsa önbellekten, yoksa dışa aktarılan videonun kendi sesinden.
+        exporter = VideoExporter(audioCensor: AudioCensor(models: censorModels), transcriber: transcripts)
         downloader = Downloader(session: session, repository: repository, exporter: exporter)
     }
 }

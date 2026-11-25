@@ -53,6 +53,13 @@
     <string name="watermark_placement_wander">Gezinen</string>
     <string name="watermark_placement_top">Üstte sabit</string>
     <string name="watermark_placement_center">Ortada</string>
+    <string name="settings_subtitles">Altyazı</string>
+    <string name="settings_subtitles_hint_on">Video açılınca konuşma yazıya dökülür; birkaç saniye içinde videonun üstünde görünür, indirilene de aynısı basılır. Küfür filtresi açıksa küfürler yıldızlı yazılır.</string>
+    <string name="settings_subtitles_hint_off">Altyazı şu an kapalı. Videonun sağındaki altyazı düğmesiyle açılır; konuşma yazıya dökülüp seçtiğin biçimde videonun üstünde gösterilir ve indirilene basılır.</string>
+    <string name="subtitle_style_classic">Klasik</string>
+    <string name="subtitle_style_boxed">Kutulu</string>
+    <string name="subtitle_style_words">Kelime kelime</string>
+    <string name="subtitle_sample">Altyazı burada böyle görünecek. Videodaki konuşmayı takip eder.</string>
 
     <!-- Actions -->
     <string name="download">İndir</string>
@@ -83,6 +90,11 @@
     <string name="watermark_on_top">Filigran açık — hesap adı videonun üstünde sabit duracak</string>
     <string name="watermark_on_center">Filigran açık — hesap adı videonun ortasında duracak</string>
     <string name="watermark_off">Filigran kapalı</string>
+    <string name="subtitles_toggle">Altyazı</string>
+    <string name="subtitles_on">Altyazı açık — konuşma yazıya dökülüp videonun üstünde gösterilecek, indirilene de basılacak</string>
+    <string name="subtitles_off">Altyazı kapalı</string>
+    <string name="subtitles_loading">Altyazı hazırlanıyor…</string>
+    <string name="subtitles_failed">Altyazı alınamadı — yeniden denemek için dokun</string>
     <string name="face_blur_on">Yüz filtresi açık — dışa aktarılan videolarda yüzler gizlenecek</string>
     <string name="face_blur_off">Yüz filtresi kapalı</string>
     <string name="face_blur_progress">%%%1$d</string>
@@ -177,6 +189,7 @@
     <string name="tour_face_detail">Dışa aktarılan videoda yüzleri bulanıklaştırır.</string>
     <string name="tour_plate_detail">Plakaları bulanıklaştırır. Uzun basmak hızlı ile titiz arasında geçiş yapar; köşedeki şimşek hızlı olduğunu gösterir.</string>
     <string name="tour_watermark_detail">Videoya hesap filigranı basar; rengini ve yerini Ayarlar\'dan seçersin. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur.</string>
+    <string name="tour_subtitles_detail">Konuşmayı yazıya döküp videoya basar; biçimini Ayarlar\'dan seçersin. Video oynarken de görünür.</string>
     <string name="tour_censor_detail">Küfürleri bipler. Uzun basmak otomatik ile elle arasında geçiş yapar; ilk açılışta model dosyalarını indirir.</string>
     <string name="tour_download_detail">Videoyu seçili filtrelerle telefona kaydeder.</string>
     <string name="tour_story_detail">Videoyu doğrudan Instagram Hikaye düzenleyicisine verir.</string>

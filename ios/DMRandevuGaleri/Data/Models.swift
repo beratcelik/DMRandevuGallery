@@ -85,6 +85,23 @@ struct CaptionError: Decodable {
     var reason: String? { message ?? error }
 }
 
+/// `/admin/transcribe`'ın cevabı: konuşma, zamanlı kelimeler olarak (altyazı için).
+struct TranscriptResponse: Decodable {
+    struct Word: Decodable {
+        var text: String
+        var startMs: Int64
+        var endMs: Int64
+    }
+
+    var words: [Word] = []
+}
+
+/// Konuşma yazıya dökülemedi. `serverMessage` sunucunun Türkçe gerekçesi, ekranda gösterilebilir.
+struct TranscriptionFailedError: Error {
+    let status: Int
+    let serverMessage: String?
+}
+
 /// Caption üretilemedi ve sunucu nedenini söyledi. "Konuşma bulunamadı" ile "model yanıt vermedi"
 /// arasındaki fark, aynı ekranda bekleyen kişi için bir sonraki adımı belirliyor.
 struct CaptionFailedError: Error {

@@ -60,6 +60,7 @@ import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.ServiceLocator
 import com.dmrandevu.gallery.data.PasswordChangeException
 import com.dmrandevu.gallery.data.UnauthorizedException
+import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
 import com.dmrandevu.gallery.media.watermark.WatermarkLook
 import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
@@ -103,6 +104,9 @@ fun SettingsSheet(
     watermarkStyle: WatermarkStyle,
     onWatermarkStyle: (WatermarkStyle) -> Unit,
     loadPreviewFrame: suspend () -> PreviewFrame?,
+    subtitlesOn: Boolean,
+    subtitleStyle: SubtitleStyle,
+    onSubtitleStyle: (SubtitleStyle) -> Unit,
     onDismiss: () -> Unit,
     onLoggedOut: () -> Unit,
     onSessionLost: () -> Unit
@@ -192,6 +196,15 @@ fun SettingsSheet(
                 style = watermarkStyle,
                 frame = previewFrame,
                 onStyle = onWatermarkStyle
+            )
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+            SubtitleSection(
+                on = subtitlesOn,
+                style = subtitleStyle,
+                frame = previewFrame,
+                onStyle = onSubtitleStyle
             )
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
@@ -334,11 +347,10 @@ private fun WatermarkSection(
             .padding(top = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        val landscape = frame != null && frame.image.width > frame.image.height
         WatermarkPreview(
             watermark = Watermark(handle, style),
             frame = frame,
-            modifier = Modifier.fillMaxWidth(if (landscape) 1f else 0.5f)
+            modifier = Modifier.fillMaxWidth(if (frame.isLandscape) 1f else 0.5f)
         )
     }
     Text(
@@ -394,6 +406,64 @@ private fun WatermarkSection(
         modifier = Modifier.padding(top = 8.dp)
     )
 }
+
+/**
+ * Altyazının biçimi: önizleme ve üçlü seçici. Açıp kapatmak, filigran gibi, videonun yanındaki
+ * düğmede.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SubtitleSection(
+    on: Boolean,
+    style: SubtitleStyle,
+    frame: PreviewFrame?,
+    onStyle: (SubtitleStyle) -> Unit
+) {
+    Text(
+        text = stringResource(R.string.settings_subtitles),
+        style = MaterialTheme.typography.titleSmall
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        SubtitlePreview(
+            style = style,
+            sample = stringResource(R.string.subtitle_sample),
+            frame = frame,
+            modifier = Modifier.fillMaxWidth(if (frame.isLandscape) 1f else 0.5f)
+        )
+    }
+    val styles = SubtitleStyle.entries
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        styles.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = option == style,
+                onClick = { onStyle(option) },
+                shape = SegmentedButtonDefaults.itemShape(index, styles.size)
+            ) {
+                Text(stringResource(option.title), maxLines = 1)
+            }
+        }
+    }
+    Text(
+        text = stringResource(
+            if (on) R.string.settings_subtitles_hint_on else R.string.settings_subtitles_hint_off
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+}
+
+private val SubtitleStyle.title: Int
+    get() = when (this) {
+        SubtitleStyle.CLASSIC -> R.string.subtitle_style_classic
+        SubtitleStyle.BOXED -> R.string.subtitle_style_boxed
+        SubtitleStyle.WORDS -> R.string.subtitle_style_words
+    }
 
 @Composable
 private fun LookSwatch(

@@ -70,6 +70,10 @@ struct VideoPageView: View {
     @State private var holding = false
     /// Non-nil only while the models are coming down, which is a one-off on first use.
     @State private var censorDownload: Int?
+    /// Bu videonun konuşması (altyazı), gelince; bkz. ``loadSubtitles()``.
+    @State private var subtitleWords: [TimedWord]?
+    @State private var subtitleFailed = false
+    @State private var subtitleAttempt = 0
     /// True only while the server is being asked for a fresh link.
     @State private var refreshing = false
     /// Where the video was when the mark button went down, or nil when nothing is being marked.
@@ -218,11 +222,26 @@ struct VideoPageView: View {
 
             ihbarChip
             undoChip
+            // Durum yazısı kartın dışında, sürükleme katmanının üstünde: "yeniden dene" dokunulabilsin.
+            if isActivePage && model.subtitles && (subtitleWords == nil || subtitleFailed) {
+                SubtitlePlaybackOverlay(
+                    player: nil,
+                    cues: nil,
+                    style: model.subtitleStyle,
+                    loading: !subtitleFailed,
+                    failed: subtitleFailed,
+                    onRetry: { subtitleAttempt += 1 }
+                )
+                .padding(.top, chromeInsets.top)
+            }
             bottomBar
         }
         .clipped()
         .task(id: TaskKey(active: isActivePage, url: currentProxyURL)) { await pollPosition() }
         .task(id: controlsToken) { await hideControlsLater() }
+        .task(id: SubtitleKey(
+            active: isActivePage, on: model.subtitles, url: currentRawURL, attempt: subtitleAttempt
+        )) { await loadSubtitles() }
         .onChange(of: insideMark) { _, inside in
             playerManager.setDucked(key: page.id, ducked: inside)
             if inside { beeps.start() } else { beeps.stop() }
@@ -302,6 +321,20 @@ struct VideoPageView: View {
             Color.black
 
             videoSurface
+                // ALTYAZI KARTIN İÇİNDE, videonun üstünde: kartla eğiliyor, ve dışa aktarmanın
+                // çizeceği yerde, aynı çizimle duruyor (bkz. SubtitlePlaybackOverlay).
+                .overlay {
+                    if isActivePage && model.subtitles {
+                        SubtitlePlaybackOverlay(
+                            player: playerManager.playerHolding(page.id),
+                            cues: subtitleCues,
+                            style: model.subtitleStyle,
+                            loading: false,
+                            failed: false,
+                            onRetry: {}
+                        )
+                    }
+                }
                 // Damga KARTIN İÇİNDE: kartla birlikte eğiliyor ve onunla
                 // uçuyor. Dışında, sabit dururken bir arayüz etiketi gibi
                 // görünüyordu; üstüne yapıştırılmış bir mühür gibi durması,
@@ -699,6 +732,49 @@ struct VideoPageView: View {
         }
     }
 
+    // MARK: - Altyazı
+
+    /// Altyazı açıkken video ekrana gelince konuşması sunucudan isteniyor ve gelir gelmez oynatıcının
+    /// üstünde görünüyor. Aynı sonuç dışa aktarmada da kullanılıyor (``Transcripts``), yani indirirken
+    /// ikinci bir bekleme yok. Başka videoya geçilince istek yarıda kalmıyor; geri dönüldüğünde hazır.
+    private func loadSubtitles() async {
+        guard isActivePage, model.subtitles, let raw = currentRawURL, subtitleWords == nil else { return }
+        if let cached = await ServiceLocator.transcripts.cached(raw) {
+            subtitleWords = cached
+            return
+        }
+        subtitleFailed = false
+        do {
+            subtitleWords = try await ServiceLocator.transcripts.words(mediaURL: raw, salonId: conversation.salonId)
+        } catch is CancellationError {
+            // Sayfa gitti; iş arka planda sürüyor ve sonucu saklanıyor.
+        } catch is UnauthorizedError {
+            model.reportSessionLost()
+        } catch {
+            subtitleFailed = true
+        }
+    }
+
+    /// Oynatırken yalnızca sözlüğün küfür dediği kelimeler yıldızlı: bip aralıkları ancak dışa
+    /// aktarırken hesaplanıyor. Dışa aktarılanda bunlara bip değen kelimeler de ekleniyor.
+    private var subtitleCues: [SubtitleCue]? {
+        guard let words = subtitleWords else { return nil }
+        var masked: Set<Int> = []
+        if model.censorAudio {
+            var tiers: Set<ProfanityLexicon.Tier> = [.profanity]
+            if ServiceLocator.settings.censorInsults { tiers.insert(.insult) }
+            masked = ProfanityLexicon().hits(words.map(\.text), tiers: tiers)
+        }
+        return SubtitleCues.build(words, style: model.subtitleStyle, masked: masked)
+    }
+
+    private struct SubtitleKey: Equatable {
+        var active: Bool
+        var on: Bool
+        var url: String?
+        var attempt: Int
+    }
+
     /// Filtre rayı: sağ kenarda dikey sütun.
     ///
     /// Instagram Reels'in beğen/yorum sütunuyla aynı yerde ve aynı ritimde. Başlıkta yatay bir
@@ -761,6 +837,15 @@ struct VideoPageView: View {
                 }
             }
             .accessibilityIdentifier("toggleWatermark")
+
+            toggle(
+                icon: model.subtitles ? "captions.bubble.fill" : "captions.bubble",
+                on: model.subtitles
+            ) {
+                model.setSubtitles(!model.subtitles)
+                model.toast = model.subtitles ? Strings.subtitlesOn : Strings.subtitlesOff
+            }
+            .accessibilityIdentifier("toggleSubtitles")
 
             if let percent = censorDownload {
                 Text("%\(percent)")

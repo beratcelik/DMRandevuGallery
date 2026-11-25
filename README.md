@@ -25,7 +25,7 @@ does; a shorter trip (posting a Reel) keeps your place. Against a server too old
 The İhbar calls (status, approve, dismiss) go to the signed-in DMRandevu session at
 `/admin/ihbar/…`, which forwards them to the Trafik İhbar server with a device token held on that
 server (`IHBAR_DEVICE_TOKEN`). The phone carries no İhbar address and no token. Every other account
-and channel keeps download, Story, Reels, caption, face and plate blur, the drifting watermark and
+and channel keeps download, Story, Reels, caption, face and plate blur, the watermark, subtitles and
 the swearing filter; only the swipe and the status chip are İhbar's. There is deliberately no
 "dismiss all": a video is marked "not a violation" one at a time.
 
@@ -197,6 +197,52 @@ bring the tour back.
 The tour drops the swipe-left / swipe-right rows on accounts where the decision axis is inert,
 because teaching a gesture that does nothing is worse than teaching nothing.
 
+## Altyazı (subtitles)
+
+A fifth filter: the speech is written over the video while it plays, and burned into the export.
+Off by default; the toggle is the subtitles icon on the filter rail, and Settings picks one of
+three looks, previewed over a still of the video on screen:
+
+- **Klasik** — white with a black outline, low in the frame, up to two lines.
+- **Kutulu** — white on a translucent dark box, same place.
+- **Kelime kelime** — large, a few words at a time, a little below the middle, the word being said
+  in yellow (Reels style).
+
+How it works, and why:
+
+- **Transcribed on the server, not the phone.** The apps first ran whisper themselves. The small
+  model wrote "suzu ki svift" for "Suzuki Swift" on a real clip and missed most of a noisy dashcam
+  one; medium heard them but would take about four minutes for a 30-second video on an iPhone 11,
+  which rules out showing subtitles while the video plays. The phone now copies the audio track out
+  of the video (about 1 MB a minute, no re-encode on Android) and posts it to
+  `POST /admin/transcribe?salonId=…`; the server answers with `{ words: [{ text, startMs, endMs }] }`.
+- **ElevenLabs Scribe on the server.** With `ELEVENLABS_API_KEY` set the server uses Scribe v2; on
+  a 32-second argument at a car window it wrote every sentence right, punctuated, in 1.3 s —
+  including one both whisper models missed — and times every word itself. Without the key it falls
+  back to OpenAI `whisper-1` (the one OpenAI model with word timings, announced to shut down on
+  2027-02-26). The code is `src/api/speechTranscription.js` in the DMRandevu server.
+- **One transcript per video, shared.** `Transcripts` keeps the words by the video's URL: opening a
+  video starts the request, the export waits for the same one or takes the finished result, so the
+  operator never waits twice and the server never pays twice. A failed request is not kept; the
+  "Altyazı alınamadı" note on the video retries on tap. The request outlives a swipe away, so coming
+  back finds the subtitles ready.
+- **Playback draws, export burns, same pixels.** While playing, the subtitle is drawn over the
+  player by `SubtitleRenderer` at the video's own size and placed by `SubtitleLayout` inside the
+  video's on-screen rectangle; the export burns the same image at the same place. It is drawn over
+  the player rather than run through the player's effect pipeline (as the watermark is) because
+  subtitles arrive mid-playback, and installing an effect then would stop and restart the video.
+- **Beeped words are masked.** With the swearing filter on, any word the lexicon flags is written
+  as its first letter and stars ("s********"); in the export, any word a beep touches too.
+- **Silence stays silent.** whisper writes "[MÜZİK ÇALIYOR]", "(alkış)", speaker-change dashes and,
+  on Turkish audio with no speech, its training-data signature "Altyazı M.K."; none of it reaches
+  the picture.
+- **Placement clears Reels' chrome.** The bottom quarter of a Reel is covered by the account name,
+  caption and audio line, so the classic and boxed subtitles sit with their bottom edge above it.
+  Long cues are split into two even lines by `SubtitleCues.displayText`, in shared code, so both
+  platforms break in the same place.
+- **No speech means no subtitles, not a failure.** A clip with nothing to say is exported with the
+  other filters as usual. A transcription that fails fails the export like any other filter.
+
 ## Küfür filtresi (profanity beep)
 
 A fourth export filter: Turkish swearing is replaced with a beep, while the background sound keeps
@@ -253,3 +299,10 @@ adb push bench16k.pcm           /data/local/tmp/bench16k.pcm   # 16 kHz mono raw
 
 `CensorAudioExportTest` asserts the beep covers the swearing, that 1 kHz dominates inside the
 window and not outside, and that a clip with speech but no swearing is left completely untouched.
+
+`SubtitleExportTest` swaps the server for a fixed word list and checks the subtitles are in the
+picture where `SubtitleLayout` says, and that "kelime kelime" paints the word being said yellow.
+
+An export test that fails with "Export produced no file" on the emulator is usually the emulator's
+disk: under about 500 MB free, Android empties apps' cache directories, and that is where exports
+are written. Free some room before suspecting the code.

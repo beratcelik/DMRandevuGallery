@@ -202,6 +202,9 @@ struct CaptionSheetView: View {
                         blurPlates: settings.blurPlates,
                         fastPlates: settings.fastPlates,
                         watermark: settings.activeWatermark(),
+                        subtitles: settings.activeSubtitles().map {
+                            SubtitleRequest(style: $0, mediaURL: rawMediaURL, salonId: conversation.salonId)
+                        },
                         censorAudio: settings.censorAudio,
                         censorInsults: settings.censorInsults,
                         censorByHand: settings.censorByHand,

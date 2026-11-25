@@ -11,6 +11,8 @@ import com.dmrandevu.gallery.media.VideoExporter
 import com.dmrandevu.gallery.media.censor.AudioCensor
 import com.dmrandevu.gallery.media.censor.CensorModels
 import com.dmrandevu.gallery.media.censor.ManualMarks
+import com.dmrandevu.gallery.media.subtitle.Transcriber
+import com.dmrandevu.gallery.media.subtitle.Transcripts
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -44,6 +46,10 @@ object ServiceLocator {
         private set
 
     lateinit var censorModels: CensorModels
+        private set
+
+    /** Videoların konuşması (altyazı); oynatma ve dışa aktarma aynı önbelleği kullanıyor. */
+    lateinit var transcripts: Transcripts
         private set
 
     /** Stretches the operator marked by hand, for clips the recognizer cannot place. */
@@ -80,7 +86,13 @@ object ServiceLocator {
         ihbarRepository = IhbarRepository(client, settings)
         censorModels = CensorModels(appContext, client)
         manualMarks = ManualMarks(prefs)
-        exporter = VideoExporter(appContext, AudioCensor(appContext, censorModels))
+        transcripts = Transcripts(appContext, repository, client)
+        exporter = VideoExporter(
+            appContext,
+            AudioCensor(appContext, censorModels),
+            // Oynatırken alınmışsa önbellekten, yoksa dışa aktarılan videonun kendi sesinden.
+            Transcriber { input, request -> transcripts.words(request.mediaUrl, request.salonId, input) }
+        )
         downloader = Downloader(appContext, client, repository, exporter)
     }
 

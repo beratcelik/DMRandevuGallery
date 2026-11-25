@@ -19,6 +19,8 @@ struct SettingsView: View {
     let watermarkOn: Bool
     let onWatermarkStyle: (WatermarkStyle) -> Void
     let loadPreviewFrame: () async -> PreviewFrame?
+    let subtitlesOn: Bool
+    let onSubtitleStyle: (SubtitleStyle) -> Void
     let onLoggedOut: () -> Void
     let onSessionLost: () -> Void
 
@@ -30,20 +32,29 @@ struct SettingsView: View {
     /// oynatıcı da yeni biçimi göstersin.
     @State private var watermarkStyle: WatermarkStyle
 
+    /// Aynı nedenle altyazı biçiminin de kopyası.
+    @State private var subtitleStyle: SubtitleStyle
+
     init(
         watermarkOn: Bool,
         watermarkStyle: WatermarkStyle,
         onWatermarkStyle: @escaping (WatermarkStyle) -> Void,
         loadPreviewFrame: @escaping () async -> PreviewFrame?,
+        subtitlesOn: Bool,
+        subtitleStyle: SubtitleStyle,
+        onSubtitleStyle: @escaping (SubtitleStyle) -> Void,
         onLoggedOut: @escaping () -> Void,
         onSessionLost: @escaping () -> Void
     ) {
         self.watermarkOn = watermarkOn
         self.onWatermarkStyle = onWatermarkStyle
         self.loadPreviewFrame = loadPreviewFrame
+        self.subtitlesOn = subtitlesOn
+        self.onSubtitleStyle = onSubtitleStyle
         self.onLoggedOut = onLoggedOut
         self.onSessionLost = onSessionLost
         _watermarkStyle = State(initialValue: watermarkStyle)
+        _subtitleStyle = State(initialValue: subtitleStyle)
     }
 
     /// Yeni şifrenin asgari uzunluğu; sunucudaki kuralın (AdminCredentialsManager) aynısı.
@@ -87,6 +98,8 @@ struct SettingsView: View {
                 }
 
                 watermarkSection
+
+                subtitleSection
 
                 Section {
                     if !changing {
@@ -185,12 +198,11 @@ struct SettingsView: View {
     /// düz koyu bir zeminde hep iyi görünür, asıl soru açık bir gökyüzünde okunup okunmadığı.
     private var watermarkSection: some View {
         Section {
-            let landscape = previewFrame.map { $0.image.width > $0.image.height } ?? false
             WatermarkPreview(
                 watermark: Watermark(handle: settings.igUsername, style: watermarkStyle),
                 frame: previewFrame
             )
-            .frame(maxWidth: landscape ? .infinity : 170)
+            .frame(maxWidth: previewFrame?.isLandscape == true ? .infinity : 170)
             .frame(maxWidth: .infinity)
             .task { previewFrame = await loadPreviewFrame() }
             Text(Strings.settingsWatermarkLook)
@@ -219,6 +231,35 @@ struct SettingsView: View {
             Text(Strings.settingsWatermark)
         } footer: {
             Text(watermarkOn ? Strings.settingsWatermarkHintOn : Strings.settingsWatermarkHintOff)
+        }
+    }
+
+    // MARK: - Altyazı
+
+    /// Önizleme ve üçlü seçici. Açıp kapatmak, filigran gibi, videonun yanındaki düğmede.
+    private var subtitleSection: some View {
+        Section {
+            SubtitlePreview(style: subtitleStyle, sample: Strings.subtitleSample, frame: previewFrame)
+                .frame(maxWidth: previewFrame?.isLandscape == true ? .infinity : 170)
+                .frame(maxWidth: .infinity)
+            Picker(Strings.settingsSubtitles, selection: Binding(
+                get: { subtitleStyle },
+                set: { style in
+                    subtitleStyle = style
+                    onSubtitleStyle(style)
+                }
+            )) {
+                ForEach(SubtitleStyle.allCases, id: \.self) { style in
+                    Text(style.title).tag(style)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier("subtitleStyle")
+        } header: {
+            Text(Strings.settingsSubtitles)
+        } footer: {
+            Text(subtitlesOn ? Strings.settingsSubtitlesHintOn : Strings.settingsSubtitlesHintOff)
         }
     }
 
@@ -313,6 +354,16 @@ private extension WatermarkLook {
         case .yellow: Strings.watermarkLookYellow
         case .light: Strings.watermarkLookLight
         case .shadow: Strings.watermarkLookShadow
+        }
+    }
+}
+
+private extension SubtitleStyle {
+    var title: String {
+        switch self {
+        case .classic: Strings.subtitleStyleClassic
+        case .boxed: Strings.subtitleStyleBoxed
+        case .words: Strings.subtitleStyleWords
         }
     }
 }

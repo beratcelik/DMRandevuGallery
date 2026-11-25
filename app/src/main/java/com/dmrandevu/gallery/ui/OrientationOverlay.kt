@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.PlayArrow
@@ -146,6 +147,7 @@ fun OrientationOverlay(
                 R.string.watermark_toggle,
                 R.string.tour_watermark_detail
             )
+            TourRow(Icons.Filled.Subtitles, R.string.subtitles_toggle, R.string.tour_subtitles_detail)
             TourRow(
                 Icons.AutoMirrored.Filled.VolumeUp,
                 R.string.censor_audio_toggle,

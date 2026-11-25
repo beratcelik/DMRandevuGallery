@@ -183,6 +183,33 @@ final class GalleryRepository {
         return try decoder.decode(CaptionResponse.self, from: data).caption
     }
 
+    /// `audio` (bir videonun ses izi, m4a) içindeki konuşma, zamanlı kelimeler olarak: altyazının
+    /// hammaddesi.
+    ///
+    /// NEDEN SUNUCUDA: telefonda çalışabilen whisper modelleri ya yanlış yazıyordu (small, gerçek bir
+    /// klipte "Suzuki Swift" yerine "suzu ki svift") ya da 30 saniyelik bir videoyu dakikalarca
+    /// işliyordu (medium) — oynatırken gösterilen bir altyazı için ikisi de olmaz. Sunucu sesi OpenAI'a
+    /// veriyor ve birkaç saniyede noktalamalı metni zamanlarıyla döndürüyor.
+    func transcribe(salonId: String, audio: URL) async throws -> [TimedWord] {
+        var request = URLRequest(url: try require(endpoint(
+            "/admin/transcribe", query: [URLQueryItem(name: "salonId", value: salonId)]
+        )))
+        request.httpMethod = "POST"
+        request.setValue("audio/mp4", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 150
+
+        let (data, response) = try await session.upload(for: request, fromFile: audio)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw UnauthorizedError() }
+        if !(200..<300).contains(status) {
+            let reason = (try? decoder.decode(CaptionError.self, from: data))?.reason
+            throw TranscriptionFailedError(status: status, serverMessage: reason)
+        }
+        return try decoder.decode(TranscriptResponse.self, from: data).words.map {
+            TimedWord(text: $0.text, startUs: $0.startMs * 1_000, endUs: $0.endMs * 1_000)
+        }
+    }
+
     /// Cookies for the proxy host, so AVFoundation can stream a video the session gates.
     func sessionCookies() -> [HTTPCookie] {
         guard let url = URL(string: base) else { return [] }

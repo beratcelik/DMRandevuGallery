@@ -24,6 +24,8 @@ import com.dmrandevu.gallery.data.ihbarItemFor
 import com.dmrandevu.gallery.data.toMark
 import com.dmrandevu.gallery.media.ExportOptions
 import com.dmrandevu.gallery.media.censor.CensorWindow
+import com.dmrandevu.gallery.media.subtitle.SubtitleRequest
+import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
 import com.dmrandevu.gallery.media.watermark.WatermarkStyle
 import com.dmrandevu.gallery.player.PlaybackFailure
@@ -178,6 +180,12 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
 
     private val _watermarkStyle = MutableStateFlow(settings.watermarkStyle)
     val watermarkStyle: StateFlow<WatermarkStyle> = _watermarkStyle
+
+    private val _subtitles = MutableStateFlow(settings.subtitles)
+    val subtitles: StateFlow<Boolean> = _subtitles
+
+    private val _subtitleStyle = MutableStateFlow(settings.subtitleStyle)
+    val subtitleStyle: StateFlow<SubtitleStyle> = _subtitleStyle
 
     private val _censorAudio = MutableStateFlow(settings.censorAudio)
     val censorAudio: StateFlow<Boolean> = _censorAudio
@@ -920,6 +928,16 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         _watermarkStyle.value = style
     }
 
+    fun setSubtitles(enabled: Boolean) {
+        settings.subtitles = enabled
+        _subtitles.value = enabled
+    }
+
+    fun setSubtitleStyle(style: SubtitleStyle) {
+        settings.subtitleStyle = style
+        _subtitleStyle.value = style
+    }
+
     fun setCensorAudio(enabled: Boolean) {
         settings.censorAudio = enabled
         _censorAudio.value = enabled
@@ -962,6 +980,10 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         blurPlates = _blurPlates.value,
         fastPlates = _fastPlates.value,
         watermark = activeWatermark(),
+        subtitles = settings.activeSubtitles()?.let { style ->
+            val conversation = conversationKey?.let { key -> items.firstOrNull { it.key == key } }
+            conversation?.urls?.getOrNull(mediaIndex)?.let { SubtitleRequest(style, it, conversation.salonId) }
+        },
         censorAudio = _censorAudio.value,
         censorInsults = settings.censorInsults,
         censorByHand = _censorByHand.value,

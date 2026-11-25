@@ -138,6 +138,8 @@ fun GalleryScreen(
     // Preview the watermark on the players themselves, so what plays here is what gets exported.
     val watermark by viewModel.watermark.collectAsStateWithLifecycle()
     val watermarkStyle by viewModel.watermarkStyle.collectAsStateWithLifecycle()
+    val subtitles by viewModel.subtitles.collectAsStateWithLifecycle()
+    val subtitleStyle by viewModel.subtitleStyle.collectAsStateWithLifecycle()
     LaunchedEffect(watermark, watermarkStyle, playerManager) {
         playerManager.setWatermark(viewModel.activeWatermark())
     }
@@ -284,6 +286,9 @@ fun GalleryScreen(
                     loadPreviewFrame = {
                         playerManager.visibleVideo()?.let { grabPreviewFrame(it.url, it.positionMs) }
                     },
+                    subtitlesOn = subtitles,
+                    subtitleStyle = subtitleStyle,
+                    onSubtitleStyle = viewModel::setSubtitleStyle,
                     onDismiss = { viewModel.settingsOpen = false },
                     onLoggedOut = {
                         viewModel.settingsOpen = false

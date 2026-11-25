@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -28,6 +29,9 @@ import com.dmrandevu.gallery.media.censor.CensorPlan
 import com.dmrandevu.gallery.media.censor.CensorWindow
 import com.dmrandevu.gallery.media.censor.PatchingAudioProcessor
 import com.dmrandevu.gallery.media.censor.ProfanityLexicon
+import com.dmrandevu.gallery.media.subtitle.SubtitleCues
+import com.dmrandevu.gallery.media.subtitle.SubtitleOverlay
+import com.dmrandevu.gallery.media.subtitle.Transcriber
 import com.dmrandevu.gallery.media.watermark.WatermarkOverlay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +55,9 @@ import kotlin.coroutines.resumeWithException
 @UnstableApi
 class VideoExporter(
     private val context: Context,
-    private val audioCensor: AudioCensor
+    private val audioCensor: AudioCensor,
+    /** Altyazının konuşmasını veriyor; uygulamada sunucudan (bkz. Transcripts). */
+    private val transcriber: Transcriber = Transcriber.NONE
 ) {
 
     sealed interface Result {
@@ -96,14 +102,21 @@ class VideoExporter(
             }
         }
 
-        // The two analysis passes share the run-up to the encode. Each takes the whole of it when
-        // it is the only one asked for, so switching the censor off leaves the old numbers alone.
-        val scanShare = if (finders.isEmpty()) 0 else if (options.censorAudio) SPLIT_SHARE else SCAN_SHARE
-        val censorFloor = if (options.censorAudio) {
-            if (finders.isEmpty()) SCAN_SHARE else SCAN_SHARE + SPLIT_SHARE
-        } else {
-            scanShare
+        // Altyazının konuşması sunucudan geliyor (bkz. Transcripts); oynatırken zaten alınmışsa
+        // bekleme yok, ama çubukta yine kendi payı var.
+        val transcribes = options.subtitles != null
+
+        // The analysis passes share the run-up to the encode. One alone takes the whole of it, so
+        // switching the others off leaves the old numbers alone.
+        val stages = listOf(finders.isNotEmpty(), options.censorAudio, transcribes).count { it }
+        val share = when (stages) {
+            0, 1 -> SCAN_SHARE
+            2 -> SPLIT_SHARE
+            else -> THREE_WAY_SHARE
         }
+        val scanShare = if (finders.isEmpty()) 0 else share
+        val censorFloor = if (options.censorAudio) scanShare + share else scanShare
+        val subtitleFloor = if (transcribes) censorFloor + share else censorFloor
 
         val blurred = if (finders.isEmpty()) {
             null
@@ -130,11 +143,37 @@ class VideoExporter(
             }
         }
 
+        val cues = options.subtitles?.let { request ->
+            wrapFailures("Transcribing the speech failed") {
+                val words = transcriber.transcribe(input, request)
+                onProgress(subtitleFloor)
+                // Biplenen her kelime altyazıda da yıldızlı; filtre kapalıysa hiçbiri.
+                val masked = if (plan == null) {
+                    emptySet()
+                } else {
+                    SubtitleCues.maskedIndices(
+                        words,
+                        plan.windows,
+                        ProfanityLexicon().hits(words.map { it.text }, tiersFor(options))
+                    )
+                }
+                SubtitleCues.build(words, request.style, masked)
+            }
+        }
+
         val effects = buildList<Effect> {
             // An empty timeline means nothing to cover; adding the effect anyway would re-encode
             // the whole video to change nothing.
             if (blurred != null && !blurred.isEmpty) add(BlurEffect(blurred))
-            options.watermark?.let { add(OverlayEffect(listOf(WatermarkOverlay(it)))) }
+            // Konuşma duyulmadıysa altyazı yok; videonun geri kalanı yine de işleniyor.
+            val overlays = buildList<TextureOverlay> {
+                if (options.subtitles != null && !cues.isNullOrEmpty()) {
+                    add(SubtitleOverlay(cues, options.subtitles.style))
+                }
+                // Filigran en üstte: bir altyazı onu örtmesin.
+                options.watermark?.let { add(WatermarkOverlay(it)) }
+            }
+            if (overlays.isNotEmpty()) add(OverlayEffect(overlays))
         }
         val processors = buildList<AudioProcessor> {
             if (plan != null && !plan.isEmpty) add(PatchingAudioProcessor(plan))
@@ -143,7 +182,7 @@ class VideoExporter(
         if (effects.isEmpty() && processors.isEmpty()) return Result.NothingToDo
 
         wrapFailures("Export failed") {
-            runExport(input, output, effects, processors, censorFloor, onProgress)
+            runExport(input, output, effects, processors, subtitleFloor, onProgress)
         }
         // Raised here rather than mid-stream: media3 swallows what a processor throws while the
         // encode is running, and a mis-timed beep must fail the export, not ship.
@@ -267,6 +306,9 @@ class VideoExporter(
 
         /** What each gets when the picture and the audio are both being analysed. */
         const val SPLIT_SHARE = 20
+
+        /** Görüntü taraması, küfür ve altyazı üçü birden. */
+        const val THREE_WAY_SHARE = 15
         const val PROGRESS_POLL_MS = 500L
     }
 }

@@ -78,6 +78,24 @@ final class SettingsStore {
         }
     }
 
+    /// Konuşmayı yazıya döküp videonun üstünde göster ve dışa aktarılana bas. Kapalı başlıyor: her
+    /// açılan videonun sesi yazıya dökülmek üzere sunucuya gidiyor.
+    var subtitles: Bool {
+        get { defaults.bool(forKey: Key.subtitles) }
+        set { defaults.set(newValue, forKey: Key.subtitles) }
+    }
+
+    /// Altyazının görünümü (Ayarlar).
+    var subtitleStyle: SubtitleStyle {
+        get { .from(id: defaults.string(forKey: Key.subtitleStyle)) }
+        set { defaults.set(newValue.rawValue, forKey: Key.subtitleStyle) }
+    }
+
+    /// Basılacak altyazının biçimi, ya da kapalıysa nil; bkz. ``activeWatermark()`` neden tek yerde.
+    func activeSubtitles() -> SubtitleStyle? {
+        subtitles ? subtitleStyle : nil
+    }
+
     /// Basılacak filigran, ya da kapalıysa nil. Önizleme de, her dışa aktarma da buradan alıyor.
     ///
     /// NEDEN TEK YERDE: Caption sayfası ExportOptions'ı kendisi kuruyor (ViewModel'i yok). Ayrı ayrı
@@ -129,6 +147,8 @@ final class SettingsStore {
         static let watermark = "watermark"
         static let watermarkLook = "watermark_look"
         static let watermarkPlacement = "watermark_placement"
+        static let subtitles = "subtitles"
+        static let subtitleStyle = "subtitle_style"
         static let censorAudio = "censor_audio"
         static let censorInsults = "censor_insults"
         static let censorByHand = "censor_by_hand"

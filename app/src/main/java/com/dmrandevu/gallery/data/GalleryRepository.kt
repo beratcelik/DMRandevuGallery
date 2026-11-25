@@ -9,9 +9,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import com.dmrandevu.gallery.media.censor.TimedWord
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
+import java.io.File
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -172,6 +175,45 @@ class GalleryRepository(
     }
 
     /**
+     * [audio] (bir videonun ses izi, m4a) içindeki konuşma, zamanlı kelimeler olarak: altyazının
+     * hammaddesi.
+     *
+     * NEDEN SUNUCUDA: telefonda çalışabilen whisper modelleri ya yanlış yazıyordu (small, gerçek bir
+     * klipte "Suzuki Swift" yerine "suzu ki svift") ya da 30 saniyelik bir videoyu dakikalarca
+     * işliyordu (medium) — oynatırken gösterilen bir altyazı için ikisi de olmaz. Sunucu sesi
+     * OpenAI'a veriyor ve birkaç saniyede noktalamalı metni zamanlarıyla döndürüyor.
+     *
+     * Sunucunun söylediği gerekçe [TranscriptionFailedException]'da taşınıyor (bkz. [generateCaption]).
+     */
+    suspend fun transcribe(salonId: String, audio: File): List<TimedWord> = withContext(Dispatchers.IO) {
+        val url = "$base/admin/transcribe".toHttpUrl().newBuilder()
+            .addQueryParameter("salonId", salonId)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .post(audio.asRequestBody(AUDIO_MEDIA_TYPE))
+            .build()
+        val slowClient = client.newBuilder()
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(150, TimeUnit.SECONDS)
+            .build()
+        slowClient.newCall(request).execute().use { response ->
+            if (response.code == 401) throw UnauthorizedException()
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val reason = runCatching { json.decodeFromString<CaptionError>(text) }
+                    .getOrNull()
+                    ?.let { it.message ?: it.error }
+                Log.w(TRANSCRIBE_TAG, "transcribe HTTP ${response.code}: ${reason ?: text.take(200)}")
+                throw TranscriptionFailedException(response.code, reason)
+            }
+            json.decodeFromString<TranscriptResponse>(text).words.map {
+                TimedWord(it.text, it.startMs * 1_000, it.endMs * 1_000)
+            }
+        }
+    }
+
+    /**
      * Kişinin KENDİ şifresini değiştirir. Hangi şifrenin değiştiği oturumdan belli; istekte kullanıcı
      * adı yok. Sunucu "mevcut şifre yanlış"ı 400 ile söylüyor, 401 ile değil: 401 "oturumun bitti"
      * demek ve kişiyi giriş ekranına atardı.
@@ -228,8 +270,10 @@ class GalleryRepository(
 
     private companion object {
         const val CAPTION_TAG = "GalleryCaption"
+        const val TRANSCRIBE_TAG = "GalleryTranscribe"
 
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        val AUDIO_MEDIA_TYPE = "audio/mp4".toMediaType()
 
         /** Handle → Instagram id, for servers without /admin/media-gallery-resolve. */
         val KNOWN_ACCOUNTS = mapOf(
@@ -256,3 +300,12 @@ class CaptionFailedException(
     val status: Int,
     val serverMessage: String?
 ) : Exception("Caption failed: HTTP ${'$'}status ${'$'}{serverMessage.orEmpty()}")
+
+/**
+ * Konuşma yazıya dökülemedi. [serverMessage] sunucunun Türkçe gerekçesi ("Konuşma yazıya
+ * dökülemedi — biraz sonra tekrar deneyin."), ekranda gösterilebilir.
+ */
+class TranscriptionFailedException(
+    val status: Int,
+    val serverMessage: String?
+) : Exception("Transcription failed: HTTP $status ${serverMessage.orEmpty()}")

@@ -58,6 +58,7 @@ struct OrientationOverlay: View {
                     row("face.smiling", Strings.faceBlurToggle, Strings.tourFaceDetail)
                     row("car.fill", Strings.plateBlurToggle, Strings.tourPlateDetail)
                     row("signature", Strings.watermarkToggle, Strings.tourWatermarkDetail)
+                    row("captions.bubble", Strings.subtitlesToggle, Strings.tourSubtitlesDetail)
                     row("speaker.wave.2.fill", Strings.censorAudioToggle, Strings.tourCensorDetail)
                     row("arrow.down.circle", Strings.download, Strings.tourDownloadDetail)
                     row("plus.circle", Strings.story, Strings.tourStoryDetail)

@@ -143,6 +143,54 @@ final class VideoExportTests: XCTestCase {
         XCTAssertLessThan(bottomGain, topGain / 10, "yellow appeared in the bottom half")
     }
 
+    // MARK: - Subtitles
+
+    /// İlk üç saniye boyunca konuşulan altı kelime; sunucunun yerine. Sınanan şey altyazının çizilip
+    /// doğru yere basılması. Android ikizi `SubtitleExportTest`.
+    private struct FakeTranscriber: Transcriber {
+        func transcribe(input: URL, request: SubtitleRequest) async throws -> [TimedWord] {
+            "bugün trafikte kırmızı ışıkta geçen bir araç".split(separator: " ").enumerated().map { i, word in
+                TimedWord(text: String(word), startUs: Int64(i) * 450_000, endUs: Int64(i) * 450_000 + 400_000)
+            }
+        }
+    }
+
+    func testClassicSubtitlesAreBurnedInAboveTheBottomBand() async throws {
+        let (before, after) = try await exportAndGrab(.classic, name: "subtitles-classic.mp4")
+        // Beyaz yazı ve siyah kontur: altyazının durduğu bantta beyaz piksel belirgin biçimde artıyor,
+        // karenin üst yarısında artmıyor.
+        let bandGain = pixels(after, rows: 0.55..<0.78, whiteTest) - pixels(before, rows: 0.55..<0.78, whiteTest)
+        let topGain = pixels(after, rows: 0..<0.5, whiteTest) - pixels(before, rows: 0..<0.5, whiteTest)
+        XCTAssertGreaterThan(bandGain, 1_500, "no subtitle in the lower band")
+        XCTAssertLessThan(topGain, bandGain / 10, "subtitle pixels in the top half")
+    }
+
+    func testWordsStyleHighlightsTheWordBeingSaid() async throws {
+        let (before, after) = try await exportAndGrab(.words, name: "subtitles-words.mp4")
+        // Saniye 1'de ikinci altyazının bir kelimesi söyleniyor: sarı.
+        let gain = pixels(after, rows: 0..<1, yellowTest) - pixels(before, rows: 0..<1, yellowTest)
+        XCTAssertGreaterThan(gain, 500, "no highlighted word")
+    }
+
+    private func exportAndGrab(_ style: SubtitleStyle, name: String) async throws -> (CGImage, CGImage) {
+        let input = try sampleVideo()
+        let output = try scratch(name)
+        let exporter = VideoExporter(audioCensor: AudioCensor(models: CensorModels()), transcriber: FakeTranscriber())
+        let result = try await exporter.export(
+            input: input,
+            output: output,
+            options: ExportOptions(subtitles: SubtitleRequest(style: style, mediaURL: "test://clip", salonId: "test"))
+        ) { _ in }
+        guard case .exported(let url, _, _) = result else {
+            XCTFail("Subtitles have to re-encode")
+            throw XCTSkip("no export")
+        }
+        return (try await frame(at: 1, of: input), try await frame(at: 1, of: url))
+    }
+
+    private let whiteTest: (UInt8, UInt8, UInt8) -> Bool = { r, g, b in r > 235 && g > 235 && b > 235 }
+    private let yellowTest: (UInt8, UInt8, UInt8) -> Bool = { r, g, b in r > 200 && g > 170 && b < 80 }
+
     private func assertExportsIntact(_ style: WatermarkStyle) async throws {
         let input = try sampleVideo()
         let output = try scratch("watermark.mp4")
@@ -208,6 +256,11 @@ final class VideoExportTests: XCTestCase {
 
     /// Sarıya yakın piksel sayısı, karenin `rows` yükseklik bandında (0 = üst kenar).
     private func yellowPixels(_ image: CGImage, rows: Range<Double>) -> Int {
+        pixels(image, rows: rows) { r, g, b in r > 190 && g > 160 && b < 90 }
+    }
+
+    /// `test`'i geçen piksel sayısı, karenin `rows` yükseklik bandında (0 = üst kenar).
+    private func pixels(_ image: CGImage, rows: Range<Double>, _ test: (UInt8, UInt8, UInt8) -> Bool) -> Int {
         let width = image.width
         let height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -228,7 +281,7 @@ final class VideoExportTests: XCTestCase {
         for y in Int(Double(height) * rows.lowerBound)..<Int(Double(height) * rows.upperBound) {
             for x in 0..<width {
                 let i = (y * width + x) * 4
-                if pixels[i] > 190 && pixels[i + 1] > 160 && pixels[i + 2] < 90 { count += 1 }
+                if test(pixels[i], pixels[i + 1], pixels[i + 2]) { count += 1 }
             }
         }
         return count
