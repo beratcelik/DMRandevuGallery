@@ -27,18 +27,42 @@ import androidx.media3.effect.StaticOverlaySettings
  */
 @UnstableApi
 class WatermarkOverlay(
-    private val watermark: Watermark,
+    watermark: Watermark,
     private val path: WanderPath = WanderPath()
 ) : BitmapOverlay() {
 
-    private val placement = watermark.style.placement
-    private val label: Bitmap = renderLabel(watermark)
-    private val alpha = WatermarkLayout.opacity(watermark.style)
+    /** Etiket ve ayarları tek parça: bir karede biri eski filigrandan, öbürü yenisinden gelmesin. */
+    private class Drawn(val watermark: Watermark) {
+        val label: Bitmap = renderLabel(watermark)
+        val alpha = WatermarkLayout.opacity(watermark.style)
+    }
+
+    // Ana iş parçacığı [show] ile yazıyor, efekt hattının GL iş parçacığı her karede okuyor.
+    @Volatile private var drawn = Drawn(watermark)
+    @Volatile private var hidden = false
 
     private var frame = Size(1, 1)
 
-    // The same bitmap every frame: BitmapOverlay only re-uploads the texture when it changes.
-    override fun getBitmap(presentationTimeUs: Long): Bitmap = label
+    /**
+     * Önizlemede çizileni değiştirir; null gizler. Dışa aktarma bunu hiç çağırmıyor.
+     *
+     * NEDEN OYNATICIYI YENİLEMEDEN: efektler ancak hazırlanırken takıldığı için filigranı kapatmak,
+     * açmak ya da rengini değiştirmek oynatıcıyı baştan kurmak demekti ve görüntü her seferinde
+     * bir an (Ayarlar'dan dönüşte iki saniyeye kadar) donuyordu. Hattı zaten kurulu bir oynatıcıda
+     * yalnızca çizilen değişiyor: kapalıyken etiket saydam, yeni renkte yeni bitmap.
+     */
+    fun show(watermark: Watermark?) {
+        if (watermark == null) {
+            hidden = true
+            return
+        }
+        if (watermark != drawn.watermark) drawn = Drawn(watermark)
+        hidden = false
+    }
+
+    // The same bitmap every frame until [show] swaps it: BitmapOverlay only re-uploads the texture
+    // when it changes.
+    override fun getBitmap(presentationTimeUs: Long): Bitmap = drawn.label
 
     override fun configure(videoSize: Size) {
         super.configure(videoSize)
@@ -46,6 +70,9 @@ class WatermarkOverlay(
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+        val current = drawn
+        val placement = current.watermark.style.placement
+        val label = current.label
         val scale = WatermarkLayout.scale(placement, label.width, frame.width)
         val (x, y) = WatermarkLayout.centre(
             placement,
@@ -56,7 +83,7 @@ class WatermarkOverlay(
         )
         return StaticOverlaySettings.Builder()
             .setScale(scale.toFloat(), scale.toFloat())
-            .setAlphaScale(alpha)
+            .setAlphaScale(if (hidden) 0f else current.alpha)
             .setBackgroundFrameAnchor(x.toFloat(), y.toFloat())
             .build()
     }

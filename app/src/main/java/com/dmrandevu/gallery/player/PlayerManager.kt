@@ -101,11 +101,15 @@ class PlayerManager(
 
     private var watermark: Watermark? = null
 
-    /**
-     * The watermark each slot was *prepared* with, which is not the same as the one it was last
-     * asked for: video effects only take hold when they are set before prepare().
-     */
+    /** The watermark each slot's player is showing, or null for none. */
     private val slotWatermark = arrayOfNulls<Watermark>(POOL_SIZE)
+
+    /**
+     * The overlay drawing on each slot's player, for a player that runs the effect pipeline. Once
+     * it exists, switching the watermark off and on or changing its look goes through it, without
+     * preparing the player again (see [WatermarkOverlay.show]).
+     */
+    private val slotOverlay = arrayOfNulls<WatermarkOverlay>(POOL_SIZE)
 
     /** The player currently holding [key], claiming the least recently used slot if it has none. */
     fun playerFor(key: String): ExoPlayer = players[claim(key)]
@@ -203,10 +207,20 @@ class PlayerManager(
     private fun load(index: Int, url: String, watermark: Watermark?) {
         var player = players[index]
         val failed = player.playerError != null
-        if (slots.urlAt(index) == url && slotWatermark[index] == watermark && !failed) return
+        if (slots.urlAt(index) == url && !failed) {
+            if (slotWatermark[index] == watermark) return
+            // Already drawing through the pipeline: only what it draws changes. Preparing again
+            // froze the picture each time, for up to two seconds on the way back from Settings.
+            val overlay = slotOverlay[index]
+            if (overlay != null) {
+                overlay.show(watermark)
+                slotWatermark[index] = watermark
+                return
+            }
+        }
 
-        // Toggling the watermark re-prepares the player, and should not cost the operator their
-        // place in the video they were watching.
+        // Switching the watermark on re-prepares the player, and should not cost the operator
+        // their place in the video they were watching.
         val resumeAt = if (slots.urlAt(index) == url && !failed) player.currentPosition else 0L
 
         // A PLAYER THAT HAS RUN THE EFFECT PIPELINE IS NEVER LOADED AGAIN; IT IS REPLACED.
@@ -225,21 +239,21 @@ class PlayerManager(
             player = replacePlayer(index)
         }
 
-        // Only ever called when there is something to say. The first call is what commits this
-        // player to the GL pipeline, so a slot that has never carried a watermark is left on the
-        // plain decoder path, where having no surface attached costs nothing.
-        if (watermark != null || slotWatermark[index] != null) {
+        // Only ever called when there is something to draw. The call is what commits this player
+        // to the GL pipeline, so a slot that has never carried a watermark is left on the plain
+        // decoder path, where having no surface attached costs nothing. (A player that ran the
+        // pipeline was replaced above, so nothing here ever needs taking off again.)
+        if (watermark != null) {
             slots.markUsesGl(index)
-            player.setVideoEffects(
-                if (watermark == null) emptyList()
-                else listOf(OverlayEffect(listOf(WatermarkOverlay(watermark))))
-            )
+            val overlay = WatermarkOverlay(watermark)
+            slotOverlay[index] = overlay
+            player.setVideoEffects(listOf(OverlayEffect(listOf(overlay))))
         }
 
-        // Re-prepared even when only the watermark changed. Skipping it was tried, on the
-        // hope that effects could be swapped on a running player: the black gap went away and so
-        // did the watermark, on that toggle and on every one after it. They really do only take
-        // hold at prepare().
+        // Prepared again whenever effects were just set. Skipping it was tried, on the hope that
+        // effects could be swapped on a running player: the black gap went away and so did the
+        // watermark, on that toggle and on every one after it. They really do only take hold at
+        // prepare(); what changes in place afterwards is what the overlay draws, not the effects.
         player.setMediaItem(MediaItem.fromUri(url), resumeAt)
         player.prepare()
         slots.markPrepared(index)
@@ -248,8 +262,9 @@ class PlayerManager(
     }
 
     /**
-     * Shows [watermark] over playback, or clears it when null. A change of colour or place counts
-     * as a change, like switching it on.
+     * Shows [watermark] over playback, or clears it when null. On a player already drawing one,
+     * switching it off and on and changing its colour or place happen in place; only the first
+     * switch-on prepares the player again.
      *
      * Deliberately the same [WatermarkOverlay] the export uses rather than something drawn over
      * the player in Compose: a preview that is a re-implementation is a preview that can quietly
@@ -324,6 +339,7 @@ class PlayerManager(
         players[index] = fresh
         slots.playerReplaced(index)
         slotWatermark[index] = null
+        slotOverlay[index] = null
         generation++
         return fresh
     }
