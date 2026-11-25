@@ -65,13 +65,42 @@ picked. The still is read from the source rather than from the screen, because w
 watermark on the screen already carries the old label. Until it arrives, or if it cannot be read,
 the preview sits on a plain gradient.
 
+## Planla (API publishing)
+
+On the `trafik_cezasi` account only, the action row has a fifth button, **Planla**. It exports the
+video with the filters that are on, generates the Reels caption as the Reels button does, and
+uploads both to the server, which puts the video in a queue. The server then publishes the queue
+to Instagram as Reels, one at a time, inside the window set in **Settings → Otomatik paylaşım**:
+the days of the week, an hour range (Turkish time, end hour excluded) and the least time between
+two posts. There is no posting limit of our own; Instagram's own 24-hour publishing limit makes a
+video wait in the queue rather than fail. The toast says the video's place in the queue and its
+expected time; Settings lists the queue, takes a waiting video back ("Sıradan çıkar") and links a
+published one to Instagram.
+
+If the caption cannot be generated the video is **not** queued: unlike the Reels hand-off, nobody
+looks at it again before it goes out.
+
+Why only that account: publishing through the API needs Meta's `instagram_business_content_publish`
+permission. Until Meta grants it through App Review, only accounts with a role on the Meta app can
+hold it, and today that is `trafik_cezasi`. The account list is in two places that must agree:
+`PublishAccount` (`PublishAccount.kt` / `PublishAccount.swift`) hides the button and the Settings
+section elsewhere, and the server's `GALLERY_PUBLISH_IG_IDS` refuses everyone else. The button also
+needs the server to answer `GET /admin/gallery-publish` with `enabled`, so it stays hidden against
+a server without the feature. When the account's token lacks the permission, Settings says so in
+red and the queue waits; the token is replaced from the Meta dashboard, not from the app.
+
+"Planla düğmesini göster" in the same section hides the button (for filming the promo video)
+without stopping the queue. The server side is DMRandevu `routes/galleryPublishRoutes.js`,
+`utils/galleryPublishJob.js` and `utils/publishWindow.js`.
+
 ## Server
 
 The app is a client for an existing DMRandevu deployment — it has no backend of its own and
 stores nothing but the session cookie and the login form's last values. It signs in with admin
 credentials against `POST /admin/auth/login` and then uses `/admin/media-gallery-page`,
-`/admin/media-gallery-resolve`, `/admin/media-proxy`, `/admin/generate-caption` and
-`DELETE /admin/conversation/:salonId/:clientId`.
+`/admin/media-gallery-resolve`, `/admin/media-proxy`, `/admin/generate-caption`,
+`DELETE /admin/conversation/:salonId/:clientId` and, on the publishing account,
+`/admin/gallery-publish` (window, upload, queue).
 
 Videos are never fetched from Meta's CDNs directly; they stream through the server's
 media proxy, which is what carries the session cookie and handles range requests.

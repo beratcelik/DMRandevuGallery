@@ -49,6 +49,9 @@ struct VideoPageView: View {
     @State private var downloading = false
     @State private var sharingStory = false
     @State private var sharingReels = false
+    // Planla akışı: dışa aktarma, caption, yükleme. Etiket hangi aşamada olduğunu söylüyor.
+    @State private var publishing = false
+    @State private var publishStage: String?
     /// Reels akışının caption aşamasında mıyız: yüzde bittikten sonraki uzun bekleme.
     @State private var captioning = false
     @State private var captionForURL: String?
@@ -92,7 +95,7 @@ struct VideoPageView: View {
 
     /// Exports share one cache directory and one progress readout, so they have to run one at a
     /// time — a second one starting would wipe the first one's working files out from under it.
-    private var exporting: Bool { downloading || sharingStory || sharingReels }
+    private var exporting: Bool { downloading || sharingStory || sharingReels || publishing }
 
     private var currentIndex: Int { page.mediaIndex }
     private var currentRawURL: String? {
@@ -976,6 +979,18 @@ struct VideoPageView: View {
                 enabled: currentRawURL != nil && !exporting,
                 action: shareToReels
             )
+            // API İLE PAYLAŞIM: yalnızca izinli hesapta ve sunucu "açık" derken; tanıtım çekimi
+            // için Ayarlar'dan gizlenebiliyor. Gerekçeler ``publishToQueue()`` başlığında.
+            if model.publishEnabled && model.publishButtonShown {
+                ActionButton(
+                    identifier: "actionPublish",
+                    icon: "calendar.badge.clock",
+                    label: publishStage ?? percent(publishing, Strings.publish),
+                    busy: publishing,
+                    enabled: currentRawURL != nil && !exporting,
+                    action: publishToQueue
+                )
+            }
             ActionButton(
                 identifier: "actionCaption",
                 icon: "sparkles",
@@ -1256,6 +1271,64 @@ struct VideoPageView: View {
                 model.toast = Strings.photosDenied
             } catch {
                 model.toast = Strings.shareFailed
+            }
+        }
+    }
+
+    /// Reels'teki gibi hazırla ve caption'ı üret, ama Instagram'a devretmek yerine sunucudaki sıraya
+    /// koy; sunucu Ayarlar'daki gün ve saatlerde sırayla paylaşıyor. Android ikizi: VideoPage'deki
+    /// Planla düğmesi.
+    ///
+    /// CAPTION YOKSA SIRAYA GİRMİYOR: Reels akışında caption'sız devretmek sorun değil, operatör
+    /// besteci ekranında yazabiliyor. Burada video kimse bakmadan yayına çıkacak; açıklamasız bir
+    /// ihbar videosu yayınlamak, tekrar denemekten kötü.
+    private func publishToQueue() {
+        guard let rawURL = currentRawURL else { return }
+        publishing = true
+        Task {
+            defer {
+                publishing = false
+                publishStage = nil
+                exportProgress = nil
+            }
+            do {
+                let file = try await downloader.downloadForShare(
+                    rawURL: rawURL,
+                    clientName: conversation.clientName,
+                    options: model.exportOptions(
+                        conversationKey: conversation.key, mediaIndex: currentIndex
+                    )
+                ) { exportProgress = $0 }
+                exportProgress = nil
+
+                publishStage = Strings.captionGenerating
+                guard let caption = try await captionOrNil(rawURL),
+                      !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    model.toast = Strings.publishCaptionFailed
+                    return
+                }
+
+                publishStage = Strings.publishUploading
+                let result = try await model.enqueueForPublish(video: file, caption: caption, conversation: conversation)
+                if !result.state.canPublish, let problem = result.state.problem {
+                    model.toast = Strings.publishQueuedBlocked(problem)
+                } else if let at = formatPublishAt(result.scheduledAt) {
+                    model.toast = Strings.publishQueued(result.position, at)
+                } else {
+                    model.toast = Strings.publishQueuedNoTime(result.position)
+                }
+            } catch is UnauthorizedError {
+                model.reportSessionLost()
+            } catch is VideoExporter.ExportFailedError {
+                model.toast = Strings.exportFailed
+            } catch is PublishDisabledError {
+                model.toast = Strings.publishDisabled
+                await model.refreshPublish()
+            } catch let error as PublishFailedError {
+                model.toast = error.serverMessage ?? Strings.publishFailed
+            } catch {
+                print("GalleryPublish: enqueue failed — \(error)")
+                model.toast = Strings.publishFailed
             }
         }
     }

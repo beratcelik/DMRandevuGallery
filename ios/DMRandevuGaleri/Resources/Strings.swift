@@ -229,4 +229,40 @@ enum Strings {
     static let tourStoryDetail = "Videoyu doğrudan Instagram Hikaye düzenleyicisine verir."
     static let tourReelsDetail = "Videoyu fotoğraflara kaydeder ve caption'ı panoya kopyalar; Reels'te videoyu seçip yapıştırırsın."
     static let tourCaptionDetail = "Konuşmadan yapay zekâ ile haber metni üretir."
+
+    // MARK: - API ile paylaşım ("Planla"); Android ikizleri strings.xml'deki publish_* satırları.
+
+    static let publish = "Planla"
+    static let publishUploading = "Yükleniyor…"
+    static func publishQueued(_ position: Int, _ at: String) -> String { "Sıraya eklendi — \(position). sırada, \(at) paylaşılacak" }
+    static func publishQueuedNoTime(_ position: Int) -> String { "Sıraya eklendi — \(position). sırada" }
+    static func publishQueuedBlocked(_ problem: String) -> String { "Sıraya eklendi, ama şu an paylaşılamıyor: \(problem)" }
+    static let publishCaptionFailed = "Caption üretilemediği için sıraya eklenmedi; tekrar deneyin."
+    static let publishFailed = "Sıraya eklenemedi"
+    static let publishDisabled = "Bu hesapta API ile paylaşım kapalı"
+    static let settingsPublish = "Otomatik paylaşım (Instagram API)"
+    static let settingsPublishHint = "Planla'ya basılan videolar seçtiğin günlerde ve saatlerde, sırayla Reels olarak paylaşılır."
+    static let settingsPublishButton = "Planla düğmesini göster"
+    static let settingsPublishDays = "Günler"
+    static let settingsPublishFrom = "Başlangıç"
+    static let settingsPublishTo = "Bitiş"
+    static let settingsPublishInterval = "İki paylaşım arası"
+    static let settingsPublishSave = "Kaydet"
+    static let settingsPublishSaved = "Kaydedildi"
+    static let settingsPublishQueue = "Sıra"
+    static let settingsPublishQueueEmpty = "Sırada video yok."
+    static let publishStatusQueued = "Sırada"
+    static let publishStatusPublishing = "Paylaşılıyor"
+    static let publishStatusPublished = "Paylaşıldı"
+    static let publishStatusFailed = "Başarısız"
+    static let publishOpen = "Instagram'da aç"
+    static let publishRemove = "Sıradan çıkar"
+    static let publishNoCaption = "(açıklamasız)"
+    static let publishDaysShort = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+
+    static func publishInterval(_ minutes: Int) -> String {
+        if minutes < 60 { return "\(minutes) dk" }
+        if minutes % 60 == 0 { return "\(minutes / 60) sa" }
+        return "\(minutes / 60) sa \(minutes % 60) dk"
+    }
 }

@@ -98,6 +98,65 @@ final class GalleryViewModel {
         refreshIhbar(items)
     }
 
+    // MARK: - API ile paylaşım ("Planla")
+
+    /// Gezilen hesap ``PublishAccount`` listesinde mi. ``ihbarAvailable`` ile aynı nedenle burada
+    /// bir kez veriliyor: hesap bu görünüm modelinin kimliği.
+    let publishAvailable: Bool
+
+    /// Sunucudaki hâl; nil = bu hesapta kapalı ya da henüz okunmadı.
+    ///
+    /// Düğme iki kapıdan geçiyor: hesap listede olmalı VE sunucu "açık" demeli. Yalnızca ilki
+    /// yetseydi sunucu tarafı henüz dağıtılmamışken düğme her basışta hata verirdi.
+    private(set) var publishState: PublishState?
+
+    /// Planla düğmesi gösterilsin mi (Ayarlar'daki anahtar; tanıtım çekimi için kapatılabiliyor).
+    var publishButtonShown: Bool {
+        didSet { settings.publishButton = publishButtonShown }
+    }
+
+    var publishEnabled: Bool { publishState?.enabled == true }
+
+    /// Sunucudan pencereyi ve sırayı yeniden okur. Kapalı hesapta ya da bu yolu bilmeyen sunucuda
+    /// durum nil'e döner ve düğme kaybolur; ağ hatasında eldeki durum korunur.
+    func refreshPublish() async {
+        guard publishAvailable, PublishAccount.matches(settings.igUsername) else {
+            publishState = nil
+            return
+        }
+        do {
+            publishState = try await repository.publishState(igId: igId)
+        } catch is PublishDisabledError {
+            publishState = nil
+        } catch is UnauthorizedError {
+            reportSessionLost()
+        } catch {
+            // Ağ yok: son bilinen hâl kalıyor.
+        }
+    }
+
+    /// Pencereyi kaydeder; sunucunun reddi (``PublishFailedError``) çağırana gider.
+    func savePublishWindow(_ window: PublishWindow) async throws {
+        publishState = try await repository.savePublishWindow(igId: igId, window: window)
+    }
+
+    func removeFromPublishQueue(_ itemId: String) async throws {
+        publishState = try await repository.removeFromPublishQueue(igId: igId, itemId: itemId)
+    }
+
+    /// Dışa aktarılmış videoyu açıklamasıyla sıraya ekler ve sıranın yeni hâlini tutar.
+    func enqueueForPublish(video: URL, caption: String, conversation: Conversation) async throws -> PublishEnqueued {
+        let result = try await repository.enqueueForPublish(
+            igId: igId,
+            video: video,
+            caption: caption,
+            salonId: conversation.salonId,
+            clientId: conversation.clientId
+        )
+        publishState = result.state
+        return result
+    }
+
     private let repository = ServiceLocator.repository!
     private let ihbar = ServiceLocator.ihbarRepository!
     private let settings = ServiceLocator.settings!
@@ -122,6 +181,8 @@ final class GalleryViewModel {
     init(igId: String) {
         self.igId = igId
         ihbarAvailable = IhbarAccount.matches(igId)
+        publishAvailable = PublishAccount.matches(igId)
+        publishButtonShown = ServiceLocator.settings!.publishButton
         blurFaces = settings.blurFaces
         blurPlates = settings.blurPlates
         fastPlates = settings.fastPlates
@@ -136,7 +197,10 @@ final class GalleryViewModel {
     // MARK: - Paging
 
     func loadMore(initial: Bool = false) async {
-        if initial { Task { await loadIhbarChannels() } }
+        if initial {
+            Task { await loadIhbarChannels() }
+            Task { await refreshPublish() }
+        }
         guard !loadingMore, initial || hasMore else { return }
         loadingMore = true
         defer {

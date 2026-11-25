@@ -107,6 +107,8 @@ fun SettingsSheet(
     subtitlesOn: Boolean,
     subtitleStyle: SubtitleStyle,
     onSubtitleStyle: (SubtitleStyle) -> Unit,
+    /** "Otomatik paylaşım" bölümü; yalnızca API paylaşımının açık olduğu hesapta verilir. */
+    publishSection: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit,
     onLoggedOut: () -> Unit,
     onSessionLost: () -> Unit
@@ -208,6 +210,11 @@ fun SettingsSheet(
             )
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+            if (publishSection != null) {
+                publishSection()
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            }
 
             if (!changing) {
                 OutlinedButton(

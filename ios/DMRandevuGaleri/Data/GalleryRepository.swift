@@ -210,6 +210,84 @@ final class GalleryRepository {
         }
     }
 
+    // MARK: - API ile paylaşım ("Planla"), sunucuda routes/galleryPublishRoutes.js
+
+    /// Pencere, sıra ve paylaşımın şu an çalışıp çalışmadığı.
+    func publishState(igId: String) async throws -> PublishState {
+        let url = try require(endpoint("/admin/gallery-publish", query: [URLQueryItem(name: "igId", value: igId)]))
+        let (data, response) = try await session.data(for: URLRequest(url: url))
+        return try decodePublish(PublishState.self, data, response)
+    }
+
+    func savePublishWindow(igId: String, window: PublishWindow) async throws -> PublishState {
+        var request = URLRequest(url: try require(endpoint(
+            "/admin/gallery-publish/window", query: [URLQueryItem(name: "igId", value: igId)]
+        )))
+        request.httpMethod = "PUT"
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(window)
+        let (data, response) = try await session.data(for: request)
+        return try decodePublish(PublishState.self, data, response)
+    }
+
+    /// Dışa aktarılmış videoyu sunucuya yükler, sonra açıklamasıyla sıraya ekler.
+    ///
+    /// NEDEN İKİ İSTEK: sunucuda çok parçalı gövde ayrıştırıcısı yok ve açıklama bir başlığa
+    /// sığmıyor. Video önce ham gövde olarak diske akıyor (altyazıdaki ses yüklemesiyle aynı yol),
+    /// onu adıyla anan JSON ikinci istekte geliyor. Sıraya eklenmeyen yükleme sunucuda altı saat
+    /// sonra siliniyor.
+    func enqueueForPublish(
+        igId: String,
+        video: URL,
+        caption: String,
+        salonId: String,
+        clientId: String
+    ) async throws -> PublishEnqueued {
+        var upload = URLRequest(url: try require(endpoint(
+            "/admin/gallery-publish/upload", query: [URLQueryItem(name: "igId", value: igId)]
+        )))
+        upload.httpMethod = "POST"
+        upload.setValue("video/mp4", forHTTPHeaderField: "Content-Type")
+        upload.timeoutInterval = 300
+        let (uploadData, uploadResponse) = try await session.upload(for: upload, fromFile: video)
+        let uploaded = try decodePublish(PublishUpload.self, uploadData, uploadResponse)
+
+        var request = URLRequest(url: try require(endpoint("/admin/gallery-publish/queue")))
+        request.httpMethod = "POST"
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "igId": igId,
+            "uploadId": uploaded.uploadId,
+            "caption": caption,
+            "salonId": salonId,
+            "clientId": clientId
+        ])
+        let (data, response) = try await session.data(for: request)
+        return try decodePublish(PublishEnqueued.self, data, response)
+    }
+
+    /// Henüz paylaşılmaya başlamamış bir videoyu sıradan çıkarır (biteni listeden siler).
+    func removeFromPublishQueue(igId: String, itemId: String) async throws -> PublishState {
+        var request = URLRequest(url: try require(endpoint(
+            "/admin/gallery-publish/queue/\(itemId)", query: [URLQueryItem(name: "igId", value: igId)]
+        )))
+        request.httpMethod = "DELETE"
+        let (data, response) = try await session.data(for: request)
+        return try decodePublish(PublishState.self, data, response)
+    }
+
+    /// Paylaşım yollarının cevabı. 403 `not_enabled` ve 404 (bu yolu bilmeyen eski sunucu) aynı
+    /// şey: bu hesapta düğme olmamalı. Gerisi sunucunun Türkçe cümlesiyle ``PublishFailedError``.
+    private func decodePublish<T: Decodable>(_ type: T.Type, _ data: Data, _ response: URLResponse) throws -> T {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw UnauthorizedError() }
+        if (200..<300).contains(status) { return try decoder.decode(type, from: data) }
+        let reason = try? decoder.decode(CaptionError.self, from: data)
+        if status == 404 && reason?.message == nil { throw PublishDisabledError() }
+        if status == 403 && reason?.error == "not_enabled" { throw PublishDisabledError() }
+        throw PublishFailedError(status: status, serverMessage: reason?.reason)
+    }
+
     /// Cookies for the proxy host, so AVFoundation can stream a video the session gates.
     func sessionCookies() -> [HTTPCookie] {
         guard let url = URL(string: base) else { return [] }

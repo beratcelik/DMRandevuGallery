@@ -22,6 +22,29 @@ func formatSentAt(_ isoTimestamp: String?) -> String? {
     return "\(day) \(time)"
 }
 
+/// When a queued Reel is expected to go out (or went out), as the owner plans a week: today,
+/// tomorrow and yesterday by name, the coming days of this week by weekday ("Salı 10:00"), anything
+/// further by date. Android twin: `formatPublishAt` in DateFormatting.kt.
+func formatPublishAt(_ isoTimestamp: String?) -> String? {
+    guard let isoTimestamp, !isoTimestamp.isEmpty,
+          let date = Formatters.parse(isoTimestamp) else { return nil }
+
+    let calendar = Formatters.calendar
+    let time = Formatters.time.string(from: date)
+
+    if calendar.isDateInToday(date) { return "Bugün \(time)" }
+    if calendar.isDateInTomorrow(date) { return "Yarın \(time)" }
+    if calendar.isDateInYesterday(date) { return "Dün \(time)" }
+
+    let today = calendar.startOfDay(for: Date())
+    if let inAWeek = calendar.date(byAdding: .day, value: 7, to: today), date > today, date < inAWeek {
+        return "\(Formatters.weekday.string(from: date).capitalized(with: Locale(identifier: "tr_TR"))) \(time)"
+    }
+    let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
+    let day = sameYear ? Formatters.dayMonth.string(from: date) : Formatters.dayMonthYear.string(from: date)
+    return "\(day) \(time)"
+}
+
 private enum Formatters {
 
     static let calendar = Calendar.current
@@ -29,6 +52,7 @@ private enum Formatters {
     static let time = formatter("HH:mm")
     static let dayMonth = formatter("d MMMM")
     static let dayMonthYear = formatter("d MMMM yyyy")
+    static let weekday = formatter("EEEE")
 
     /// The server sends ISO-8601, sometimes with fractional seconds and sometimes without, so
     /// both shapes are tried rather than assuming one.

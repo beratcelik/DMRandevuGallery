@@ -114,6 +114,17 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: Key.tourBuild) }
     }
 
+    /// "Planla" (API ile paylaşım) düğmesi video sayfasında görünsün mü. Yalnızca paylaşımın açık
+    /// olduğu hesapta anlamlı (``PublishAccount``). Android ikizi: `SettingsStore.publishButton`.
+    ///
+    /// NEDEN VAR: tanıtım videosu çekilirken bu özellik ekranda görünmemeli; o kişiler henüz
+    /// kullanamıyor. Kapatmak yalnızca düğmeyi gizliyor — sıra ve sunucudaki zamanlayıcı çalışmaya
+    /// devam ediyor, Ayarlar'daki bölüm de yerinde duruyor.
+    var publishButton: Bool {
+        get { defaults.object(forKey: Key.publishButton) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.publishButton) }
+    }
+
     /// Beep over Turkish swearing in every exported video. Off by default: it needs a quarter of
     /// a gigabyte of models downloaded before it can do anything.
     var censorAudio: Bool {
@@ -153,5 +164,6 @@ final class SettingsStore {
         static let censorInsults = "censor_insults"
         static let censorByHand = "censor_by_hand"
         static let tourBuild = "tour_shown_build"
+        static let publishButton = "publish_button"
     }
 }

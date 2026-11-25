@@ -21,6 +21,8 @@ struct SettingsView: View {
     let loadPreviewFrame: () async -> PreviewFrame?
     let subtitlesOn: Bool
     let onSubtitleStyle: (SubtitleStyle) -> Void
+    /// "Otomatik paylaşım" bölümü için; yalnızca API paylaşımının açık olduğu hesapta verilir.
+    let publishModel: GalleryViewModel?
     let onLoggedOut: () -> Void
     let onSessionLost: () -> Void
 
@@ -43,6 +45,7 @@ struct SettingsView: View {
         subtitlesOn: Bool,
         subtitleStyle: SubtitleStyle,
         onSubtitleStyle: @escaping (SubtitleStyle) -> Void,
+        publishModel: GalleryViewModel? = nil,
         onLoggedOut: @escaping () -> Void,
         onSessionLost: @escaping () -> Void
     ) {
@@ -51,6 +54,7 @@ struct SettingsView: View {
         self.loadPreviewFrame = loadPreviewFrame
         self.subtitlesOn = subtitlesOn
         self.onSubtitleStyle = onSubtitleStyle
+        self.publishModel = publishModel
         self.onLoggedOut = onLoggedOut
         self.onSessionLost = onSessionLost
         _watermarkStyle = State(initialValue: watermarkStyle)
@@ -100,6 +104,10 @@ struct SettingsView: View {
                 watermarkSection
 
                 subtitleSection
+
+                if let publishModel, let state = publishModel.publishState, state.enabled {
+                    PublishSection(model: publishModel, state: state, onSessionLost: onSessionLost)
+                }
 
                 Section {
                     if !changing {

@@ -18,6 +18,11 @@ import com.dmrandevu.gallery.data.IhbarException
 import com.dmrandevu.gallery.data.IhbarMark
 import com.dmrandevu.gallery.data.IhbarPhase
 import com.dmrandevu.gallery.data.IhbarRepository
+import com.dmrandevu.gallery.data.PublishAccount
+import com.dmrandevu.gallery.data.PublishDisabledException
+import com.dmrandevu.gallery.data.PublishEnqueued
+import com.dmrandevu.gallery.data.PublishState
+import com.dmrandevu.gallery.data.PublishWindow
 import com.dmrandevu.gallery.data.UnauthorizedException
 import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.data.ihbarItemFor
@@ -30,6 +35,7 @@ import com.dmrandevu.gallery.media.watermark.Watermark
 import com.dmrandevu.gallery.media.watermark.WatermarkStyle
 import com.dmrandevu.gallery.player.PlaybackFailure
 import kotlinx.coroutines.CancellationException
+import android.util.Log
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -152,6 +158,24 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
      */
     private var ihbarAccountId: String = igId
 
+    /**
+     * API ile paylaşımın ("Planla") sunucudaki hâli; null = bu hesapta kapalı ya da henüz okunmadı.
+     *
+     * Düğme iki kapıdan geçiyor: hesap [PublishAccount] listesinde olmalı VE sunucu "açık"
+     * demeli. Yalnızca ilki yetseydi sunucu tarafı henüz dağıtılmamışken düğme her basışta
+     * hata verirdi; yalnızca ikincisi yetseydi bir izin listesi hatası düğmeyi başka hesaba taşırdı.
+     */
+    var publishState by mutableStateOf<PublishState?>(null)
+        private set
+
+    /** Planla düğmesi gösterilsin mi (Ayarlar'daki anahtar; tanıtım çekimi için kapatılabiliyor). */
+    var publishButtonShown by mutableStateOf(settings.publishButton)
+        private set
+
+    private var publishAccountId: String = igId
+
+    val publishEnabled: Boolean get() = publishState?.enabled == true
+
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading
 
@@ -221,6 +245,7 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
     init {
         loadMore(initial = true)
         loadIhbarChannels()
+        refreshPublish()
     }
 
     /**
@@ -621,6 +646,11 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         }
         ihbarEnabled = isIhbarAccount(accountId)
         loadIhbarChannels()
+        if (accountId != publishAccountId) {
+            publishAccountId = accountId
+            publishState = null
+        }
+        refreshPublish()
     }
 
     /**
@@ -989,6 +1019,66 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         censorByHand = _censorByHand.value,
         manualWindows = conversationKey?.let { marks.forMedia(it, mediaIndex) }.orEmpty()
     )
+
+    // ── API ile paylaşım ("Planla") ───────────────────────────────────────────────
+
+    /** Hem gezilen kimlik hem ayardaki ad listede olmalı; gerekçe [isIhbarAccount] ile aynı. */
+    private fun isPublishAccount(accountId: String): Boolean =
+        PublishAccount.matches(accountId) && PublishAccount.matches(settings.igUsername)
+
+    /**
+     * Sunucudan pencereyi ve sırayı yeniden okur. Kapalı hesapta ya da bu yolu bilmeyen sunucuda
+     * durum null'a döner ve düğme kaybolur; ağ hatasında eldeki durum korunur.
+     */
+    fun refreshPublish() {
+        val account = publishAccountId
+        if (!isPublishAccount(account)) {
+            publishState = null
+            return
+        }
+        viewModelScope.launch {
+            publishState = try {
+                repo.publishState(account)
+            } catch (e: PublishDisabledException) {
+                null
+            } catch (e: UnauthorizedException) {
+                reportSessionLost()
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("GalleryPublish", "publish state failed", e)
+                publishState
+            }
+        }
+    }
+
+    /** Pencereyi kaydeder; sunucunun reddi ([com.dmrandevu.gallery.data.PublishFailedException]) çağırana gider. */
+    suspend fun savePublishWindow(window: PublishWindow) {
+        publishState = repo.savePublishWindow(publishAccountId, window)
+    }
+
+    suspend fun removeFromPublishQueue(itemId: String) {
+        publishState = repo.removeFromPublishQueue(publishAccountId, itemId)
+    }
+
+    /** Dışa aktarılmış videoyu açıklamasıyla sıraya ekler ve sıranın yeni hâlini tutar. */
+    suspend fun enqueueForPublish(video: java.io.File, caption: String, conversation: Conversation): PublishEnqueued {
+        val result = repo.enqueueForPublish(
+            igId = publishAccountId,
+            video = video,
+            caption = caption,
+            salonId = conversation.salonId,
+            clientId = conversation.clientId
+        )
+        publishState = result.state
+        return result
+    }
+
+    fun setPublishButton(shown: Boolean) {
+        settings.publishButton = shown
+        publishButtonShown = shown
+    }
 
     fun reportSessionLost() {
         viewModelScope.launch { _events.send(GalleryEvent.SessionLost) }

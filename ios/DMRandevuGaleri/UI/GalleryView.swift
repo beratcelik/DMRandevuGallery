@@ -102,6 +102,7 @@ struct GalleryView: View {
                 subtitlesOn: model.subtitles,
                 subtitleStyle: model.subtitleStyle,
                 onSubtitleStyle: { model.setSubtitleStyle($0) },
+                publishModel: model.publishAvailable ? model : nil,
                 onLoggedOut: {
                     showSettings = false
                     // Bekleyen bir silme ya da karar çıkış anında düşerse güvenli yönde kaybolur:

@@ -28,7 +28,9 @@ class GalleryRepository(
     private val cookieJar: PersistentCookieJar
 ) {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    // encodeDefaults: gönderilen bir pencere varsayılana eşit alanları (21:00, 60 dk) da taşımalı.
+    // Kapalıyken "Kaydet" yalnızca değişen alanları yolluyordu ve sunucu eksik saati geçersiz sayıyordu.
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private val base: String get() = settings.baseUrl.trimEnd('/')
 
@@ -213,6 +215,96 @@ class GalleryRepository(
         }
     }
 
+    // ── API ile paylaşım ("Planla"), sunucuda routes/galleryPublishRoutes.js ──────────────────
+
+    /** Pencere, sıra ve paylaşımın şu an çalışıp çalışmadığı. */
+    suspend fun publishState(igId: String): PublishState = withContext(Dispatchers.IO) {
+        val url = "$base/admin/gallery-publish".toHttpUrl().newBuilder()
+            .addQueryParameter("igId", igId)
+            .build()
+        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            json.decodeFromString<PublishState>(response.requirePublishBody())
+        }
+    }
+
+    suspend fun savePublishWindow(igId: String, window: PublishWindow): PublishState = withContext(Dispatchers.IO) {
+        val url = "$base/admin/gallery-publish/window".toHttpUrl().newBuilder()
+            .addQueryParameter("igId", igId)
+            .build()
+        val body = json.encodeToString(PublishWindow.serializer(), window).toRequestBody(JSON_MEDIA_TYPE)
+        client.newCall(Request.Builder().url(url).put(body).build()).execute().use { response ->
+            json.decodeFromString<PublishState>(response.requirePublishBody())
+        }
+    }
+
+    /**
+     * Dışa aktarılmış videoyu sunucuya yükler, sonra açıklamasıyla sıraya ekler.
+     *
+     * NEDEN İKİ İSTEK: sunucuda çok parçalı gövde ayrıştırıcısı yok ve açıklama bir başlığa sığmıyor.
+     * Video önce ham gövde olarak diske akıyor (altyazıdaki ses yüklemesiyle aynı yol), onu adıyla
+     * anan JSON ikinci istekte geliyor. Sıraya eklenmeyen bir yükleme sunucuda altı saat sonra siliniyor.
+     */
+    suspend fun enqueueForPublish(
+        igId: String,
+        video: File,
+        caption: String,
+        salonId: String,
+        clientId: String
+    ): PublishEnqueued = withContext(Dispatchers.IO) {
+        val uploadUrl = "$base/admin/gallery-publish/upload".toHttpUrl().newBuilder()
+            .addQueryParameter("igId", igId)
+            .build()
+        val slowClient = client.newBuilder()
+            .writeTimeout(5, TimeUnit.MINUTES)
+            .readTimeout(2, TimeUnit.MINUTES)
+            .build()
+        val upload = slowClient.newCall(
+            Request.Builder().url(uploadUrl).post(video.asRequestBody(VIDEO_MEDIA_TYPE)).build()
+        ).execute().use { response ->
+            json.decodeFromString<PublishUpload>(response.requirePublishBody())
+        }
+        val payload = JSONObject().apply {
+            put("igId", igId)
+            put("uploadId", upload.uploadId)
+            put("caption", caption)
+            put("salonId", salonId)
+            put("clientId", clientId)
+        }
+        client.newCall(
+            Request.Builder()
+                .url("$base/admin/gallery-publish/queue")
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+        ).execute().use { response ->
+            json.decodeFromString<PublishEnqueued>(response.requirePublishBody())
+        }
+    }
+
+    /** Henüz paylaşılmaya başlamamış bir videoyu sıradan çıkarır (biteni listeden siler). */
+    suspend fun removeFromPublishQueue(igId: String, itemId: String): PublishState = withContext(Dispatchers.IO) {
+        val url = "$base/admin/gallery-publish/queue/$itemId".toHttpUrl().newBuilder()
+            .addQueryParameter("igId", igId)
+            .build()
+        client.newCall(Request.Builder().url(url).delete().build()).execute().use { response ->
+            json.decodeFromString<PublishState>(response.requirePublishBody())
+        }
+    }
+
+    /**
+     * Paylaşım yollarının cevabı. 403 `not_enabled` ve 404 (bu yolu bilmeyen eski sunucu) aynı
+     * şey: bu hesapta düğme olmamalı. Gerisi sunucunun Türkçe cümlesiyle [PublishFailedException].
+     */
+    private fun Response.requirePublishBody(): String {
+        if (code == 401) throw UnauthorizedException()
+        val text = body?.string().orEmpty()
+        if (isSuccessful) return text
+        val reason = runCatching { json.decodeFromString<CaptionError>(text) }.getOrNull()
+        if (code == 404 && reason?.message == null) throw PublishDisabledException()
+        if (code == 403 && reason?.error == "not_enabled") throw PublishDisabledException()
+        Log.w(PUBLISH_TAG, "gallery-publish HTTP $code: ${reason?.message ?: text.take(200)}")
+        throw PublishFailedException(code, reason?.message ?: reason?.error)
+    }
+
     /**
      * Kişinin KENDİ şifresini değiştirir. Hangi şifrenin değiştiği oturumdan belli; istekte kullanıcı
      * adı yok. Sunucu "mevcut şifre yanlış"ı 400 ile söylüyor, 401 ile değil: 401 "oturumun bitti"
@@ -271,9 +363,11 @@ class GalleryRepository(
     private companion object {
         const val CAPTION_TAG = "GalleryCaption"
         const val TRANSCRIBE_TAG = "GalleryTranscribe"
+        const val PUBLISH_TAG = "GalleryPublish"
 
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val AUDIO_MEDIA_TYPE = "audio/mp4".toMediaType()
+        val VIDEO_MEDIA_TYPE = "video/mp4".toMediaType()
 
         /** Handle → Instagram id, for servers without /admin/media-gallery-resolve. */
         val KNOWN_ACCOUNTS = mapOf(

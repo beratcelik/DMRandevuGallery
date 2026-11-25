@@ -194,4 +194,44 @@
     <string name="tour_story_detail">Videoyu doğrudan Instagram Hikaye düzenleyicisine verir.</string>
     <string name="tour_reels_detail">Videoyu galeriye kaydeder ve caption\'ı panoya kopyalar; Reels\'te videoyu seçip yapıştırırsın.</string>
     <string name="tour_caption_detail">Konuşmadan yapay zekâ ile haber metni üretir.</string>
+
+    <!-- API ile paylaşım ("Planla"): yalnızca izinli hesapta görünür (PublishAccount + sunucu). -->
+    <string name="publish">Planla</string>
+    <string name="publish_uploading">Yükleniyor…</string>
+    <string name="publish_queued">Sıraya eklendi — %1$d. sırada, %2$s paylaşılacak</string>
+    <string name="publish_queued_no_time">Sıraya eklendi — %1$d. sırada</string>
+    <string name="publish_queued_blocked">Sıraya eklendi, ama şu an paylaşılamıyor: %1$s</string>
+    <string name="publish_caption_failed">Caption üretilemediği için sıraya eklenmedi; tekrar deneyin.</string>
+    <string name="publish_failed">Sıraya eklenemedi</string>
+    <string name="publish_disabled">Bu hesapta API ile paylaşım kapalı</string>
+    <string name="settings_publish">Otomatik paylaşım (Instagram API)</string>
+    <string name="settings_publish_hint">Planla\'ya basılan videolar seçtiğin günlerde ve saatlerde, sırayla Reels olarak paylaşılır.</string>
+    <string name="settings_publish_button">Planla düğmesini göster</string>
+    <string name="settings_publish_days">Günler</string>
+    <string name="settings_publish_from">Başlangıç</string>
+    <string name="settings_publish_to">Bitiş</string>
+    <string name="settings_publish_interval">İki paylaşım arası</string>
+    <string name="settings_publish_save">Kaydet</string>
+    <string name="settings_publish_saved">Kaydedildi</string>
+    <string name="settings_publish_queue">Sıra</string>
+    <string name="settings_publish_queue_empty">Sırada video yok.</string>
+    <string name="publish_status_queued">Sırada</string>
+    <string name="publish_status_publishing">Paylaşılıyor</string>
+    <string name="publish_status_published">Paylaşıldı</string>
+    <string name="publish_status_failed">Başarısız</string>
+    <string name="publish_open">Instagram\'da aç</string>
+    <string name="publish_remove">Sıradan çıkar</string>
+    <string name="publish_no_caption">(açıklamasız)</string>
+    <string name="publish_minutes">%1$d dk</string>
+    <string name="publish_hours">%1$d sa</string>
+    <string name="publish_hours_minutes">%1$d sa %2$d dk</string>
+    <string-array name="publish_days_short">
+        <item>Pzt</item>
+        <item>Sal</item>
+        <item>Çar</item>
+        <item>Per</item>
+        <item>Cum</item>
+        <item>Cmt</item>
+        <item>Paz</item>
+    </string-array>
 </resources>

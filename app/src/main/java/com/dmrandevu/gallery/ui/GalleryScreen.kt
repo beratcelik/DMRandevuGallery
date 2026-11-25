@@ -291,6 +291,22 @@ fun GalleryScreen(
                     subtitlesOn = subtitles,
                     subtitleStyle = subtitleStyle,
                     onSubtitleStyle = viewModel::setSubtitleStyle,
+                    publishSection = viewModel.publishState?.takeIf { it.enabled }?.let { state ->
+                        {
+                            PublishSection(
+                                state = state,
+                                buttonShown = viewModel.publishButtonShown,
+                                onButtonShown = viewModel::setPublishButton,
+                                onSave = viewModel::savePublishWindow,
+                                onRemove = viewModel::removeFromPublishQueue,
+                                onRefresh = viewModel::refreshPublish,
+                                onSessionLost = {
+                                    viewModel.settingsOpen = false
+                                    viewModel.reportSessionLost()
+                                }
+                            )
+                        }
+                    },
                     onDismiss = { viewModel.settingsOpen = false },
                     onLoggedOut = {
                         viewModel.settingsOpen = false

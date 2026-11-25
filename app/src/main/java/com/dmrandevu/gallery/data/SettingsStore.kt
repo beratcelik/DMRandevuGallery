@@ -119,6 +119,18 @@ class SettingsStore(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY_TOUR_BUILD, "")!!
         set(value) = prefs.edit { putString(KEY_TOUR_BUILD, value) }
 
+    /**
+     * "Planla" (API ile paylaşım) düğmesi video sayfasında görünsün mü. Yalnızca paylaşımın açık
+     * olduğu hesapta anlamlı ([PublishAccount]).
+     *
+     * NEDEN VAR: tanıtım videosu çekilirken bu özellik ekranda görünmemeli; o kişiler henüz
+     * kullanamıyor. Kapatmak yalnızca düğmeyi gizliyor — sıra ve sunucudaki zamanlayıcı çalışmaya
+     * devam ediyor, Ayarlar'daki bölüm de yerinde duruyor.
+     */
+    var publishButton: Boolean
+        get() = prefs.getBoolean(KEY_PUBLISH_BUTTON, true)
+        set(value) = prefs.edit { putBoolean(KEY_PUBLISH_BUTTON, value) }
+
     companion object {
         const val DEFAULT_BASE_URL = "https://cheto.ai"
         // BOŞ: her kişi kendi hesabını yazıyor. Eskiden "trafik_cezasi" geliyordu ve başka hesabın
@@ -146,5 +158,6 @@ class SettingsStore(private val prefs: SharedPreferences) {
         private const val KEY_CENSOR_AUDIO = "censor_audio"
         private const val KEY_CENSOR_INSULTS = "censor_insults"
         private const val KEY_CENSOR_BY_HAND = "censor_by_hand"
+        private const val KEY_PUBLISH_BUTTON = "publish_button"
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.automirrored.filled.BrandingWatermark
@@ -91,6 +92,8 @@ import com.dmrandevu.gallery.media.subtitle.SubtitleCues
 import com.dmrandevu.gallery.ServiceLocator
 import com.dmrandevu.gallery.data.ChatChannel
 import com.dmrandevu.gallery.data.Conversation
+import com.dmrandevu.gallery.data.PublishDisabledException
+import com.dmrandevu.gallery.data.PublishFailedException
 import com.dmrandevu.gallery.data.GalleryRepository
 import com.dmrandevu.gallery.data.IhbarPhase
 import com.dmrandevu.gallery.data.saysSomething
@@ -149,6 +152,9 @@ fun VideoPage(
     var downloading by remember { mutableStateOf(false) }
     var sharingStory by remember { mutableStateOf(false) }
     var sharingReels by remember { mutableStateOf(false) }
+    // Planla akışı: dışa aktarma, caption, yükleme. Etiket hangi aşamada olduğunu söylüyor.
+    var publishing by remember { mutableStateOf(false) }
+    var publishStageLabel by remember { mutableStateOf<Int?>(null) }
     // Reels akışının caption aşamasında mıyız: yüzde bittikten sonraki uzun bekleme.
     var captioningReels by remember { mutableStateOf(false) }
     var captionForUrl by remember { mutableStateOf<String?>(null) }
@@ -284,7 +290,7 @@ fun VideoPage(
     DisposableEffect(Unit) { onDispose { beeps.stop() } }
     // Exports share one cache directory and one progress readout, so they have to run one at a
     // time — a second one starting would wipe the first one's working files out from under it.
-    val exporting = downloading || sharingStory || sharingReels
+    val exporting = downloading || sharingStory || sharingReels || publishing
 
     val currentRawUrl = conversation.urls.getOrNull(page.mediaIndex)
     val currentProxyUrl = currentRawUrl?.let(repository::proxyUrl)
@@ -1302,6 +1308,78 @@ fun VideoPage(
                             sharingReels = false
                             captioningReels = false
                             exportProgress = null
+                        }
+                    }
+                }
+
+                // API İLE PAYLAŞIM: Reels'teki gibi hazırla ve caption'ı üret, ama Instagram'a
+                // devretmek yerine sunucudaki sıraya koy; sunucu Ayarlar'daki gün ve saatlerde
+                // sırayla paylaşıyor. Yalnızca izinli hesapta ve sunucu "açık" derken çiziliyor
+                // (GalleryViewModel.publishState); tanıtım çekimi için Ayarlar'dan gizlenebiliyor.
+                //
+                // CAPTION YOKSA SIRAYA GİRMİYOR: Reels akışında caption'sız devretmek sorun değil,
+                // operatör besteci ekranında yazabiliyor. Burada video kimse bakmadan yayına
+                // çıkacak; açıklamasız bir ihbar videosu yayınlamak, tekrar denemekten kötü.
+                if (viewModel.publishEnabled && viewModel.publishButtonShown) {
+                    ActionButton(
+                        icon = Icons.Filled.Schedule,
+                        label = publishStageLabel?.let { stringResource(it) }
+                            ?: exportProgress.percentWhen(publishing, R.string.publish),
+                        busy = publishing,
+                        enabled = currentRawUrl != null && !exporting
+                    ) {
+                        val rawUrl = currentRawUrl ?: return@ActionButton
+                        publishing = true
+                        scope.launch {
+                            try {
+                                val file = downloader.downloadForShare(
+                                    rawUrl,
+                                    conversation.clientName,
+                                    viewModel.exportOptions(conversation.key, page.mediaIndex)
+                                ) { exportProgress = it }
+                                exportProgress = null
+
+                                publishStageLabel = R.string.caption_generating
+                                val caption = captionOrNull(repository, conversation, rawUrl)
+                                if (caption.isNullOrBlank()) {
+                                    toaster.show(R.string.publish_caption_failed, long = true)
+                                    return@launch
+                                }
+
+                                publishStageLabel = R.string.publish_uploading
+                                val result = viewModel.enqueueForPublish(file, caption, conversation)
+                                val at = formatPublishAt(result.scheduledAt)
+                                val problem = result.state.problem.takeIf { !result.state.canPublish }
+                                toaster.show(
+                                    when {
+                                        problem != null -> context.getString(R.string.publish_queued_blocked, problem)
+                                        at != null -> context.getString(R.string.publish_queued, result.position, at)
+                                        else -> context.getString(R.string.publish_queued_no_time, result.position)
+                                    },
+                                    long = true
+                                )
+                            } catch (e: UnauthorizedException) {
+                                viewModel.reportSessionLost()
+                            } catch (e: VideoExporter.ExportFailedException) {
+                                toaster.show(R.string.export_failed, long = true)
+                            } catch (e: PublishDisabledException) {
+                                toaster.show(R.string.publish_disabled)
+                                viewModel.refreshPublish()
+                            } catch (e: PublishFailedException) {
+                                toaster.show(
+                                    e.serverMessage ?: context.getString(R.string.publish_failed),
+                                    long = true
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w("GalleryPublish", "enqueue failed", e)
+                                toaster.show(R.string.publish_failed)
+                            } finally {
+                                publishing = false
+                                publishStageLabel = null
+                                exportProgress = null
+                            }
                         }
                     }
                 }
