@@ -23,6 +23,7 @@ import com.dmrandevu.gallery.data.PublishDisabledException
 import com.dmrandevu.gallery.data.PublishEnqueued
 import com.dmrandevu.gallery.data.PublishState
 import com.dmrandevu.gallery.data.PublishWindow
+import com.dmrandevu.gallery.data.PlanTier
 import com.dmrandevu.gallery.data.UnauthorizedException
 import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.data.ihbarItemFor
@@ -141,6 +142,16 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
      */
     /** Ayarlar sayfası açık mı. Başlıktaki dişli açıyor; durumu burada, çünkü sayfalar yeniden kuruluyor. */
     var settingsOpen by mutableStateOf(false)
+
+    /** Açık plan değiştirme sayfası ve önceden seçili plan; kapalıysa null. */
+    var upgradeTier by mutableStateOf<PlanTier?>(null)
+
+    /**
+     * Instagram planı: bu ayın video hakkı doldu (sunucunun sayfası söyledi). Akışın sonu "hepsini
+     * gördün" yerine bunu ve yükseltmeyi gösteriyor.
+     */
+    var quotaReached by mutableStateOf(false)
+        private set
 
     var ihbarEnabled by mutableStateOf(isIhbarAccount(igId))
         private set
@@ -294,6 +305,7 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
                     // düğmenin rengi videoyla birlikte hazır olmalı.
                     refreshIhbar(fresh)
                     _hasMore.value = page.hasMore
+                    page.quota?.let { quotaReached = it.reached }
                     // The server count already reflects everything committed so far.
                     _remaining.value = page.total
 
@@ -386,6 +398,16 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         lastSettledKey = END_KEY
         // Set now rather than when the rescan starts, so the end page shows the spinner from the
         // first frame instead of flashing "all seen" first.
+        _hasMore.value = true
+        rescanFromTop()
+    }
+
+    /**
+     * Plan değişti: Instagram planında gizlenen WhatsApp ve Messenger videoları ve hakkı aşan
+     * videolar artık geliyor. Akış baştan yeniden okunuyor; zaten akışta olanlar atlanıyor.
+     */
+    fun onPlanChanged() {
+        quotaReached = false
         _hasMore.value = true
         rescanFromTop()
     }

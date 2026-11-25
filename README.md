@@ -146,12 +146,36 @@ on the logo opens a username/password dialog for the demo account (`POST /auth/p
 
 ### Subscription
 
-The app is a subscription, monthly or yearly, each with a **7-day free trial**: on Play one
-subscription `cheto_gallery` with the base plans `monthly` and `yearly`; on the App Store
-`ai.cheto.gallery.monthly` and `ai.cheto.gallery.yearly` in one subscription group. Prices live in
-the store consoles, not in the app (planned: ₺1.999,99 a month, the yearly plan about 10% below
-twelve months); the paywall shows whatever the store returns and works out the yearly discount
-and per-month figure itself (`SubscriptionOffers.savingsPercent`, iOS `SubscriptionPlans`). The subscription belongs to the **Instagram
+The app sells **three plans** (`PlanTier`), each monthly or yearly with a **7-day free trial**:
+
+| Plan | What it opens | Monthly | Yearly (10 months) |
+| --- | --- | --- | --- |
+| Instagram (`ig`) | Instagram videos only, **100 a month** | ₺599,99 | ₺5.999,99 |
+| Tüm kanallar (`channels`) | Instagram, WhatsApp and Messenger videos | ₺999,99 | ₺9.999,99 |
+| Cheto Profesyonel (`pro`) | all of it plus the Cheto assistant | ₺2.499,99 | ₺24.999,99 |
+
+On Play these are the subscriptions `gallery_ig`, `gallery_all` and `gallery_pro`, each with the
+base plans `monthly` and `yearly`; on the App Store `ai.cheto.gallery.{ig,all,pro}.{monthly,yearly}`
+in one subscription group (levels pro > all > ig, so App Store handles up- and downgrades). Prices
+live in the store consoles; the paywall shows what the store returns and works out the yearly
+discount and per-month figure itself (`SubscriptionOffers.savingsPercent`, iOS `SubscriptionPlans`).
+
+- **Instagram plan:** the server gives the feed Instagram conversations only and counts each video
+  the first time it reaches the app in a calendar month (`utils/galleryQuota`, keyed by
+  conversation and send time so a renewed CDN link is not counted twice). Past 100 the page says
+  `quota.reached` and the feed ends on "Bu ayın video hakkı doldu" with an upgrade button.
+  WhatsApp and Messenger rows in Kanallar are locked behind "Yükselt"; the server refuses their
+  connect pages too.
+- **Cheto Profesyonel is one membership.** Bought in the Gallery app it counts as Cheto
+  membership everywhere (the assistant, the portal, the business app: `BillingManager.getEntitlement`
+  asks `galleryBilling.storeProFor`), and a Cheto Profesyonel or Premium paid on the web opens the
+  Gallery's pro plan with no store purchase. The app then sells nothing (`PlanTier.canBuyHere`), as
+  it does not when the subscription was bought in the other store.
+- **The assistant** shows in Ayarlar as on or off. Without the pro plan, "Cheto Profesyonel'e geç"
+  opens the plan sheet on pro; with it, "Asistanı kur ve aç" opens the portal's settings in the
+  browser.
+- On Play a plan change replaces the running subscription (`SubscriptionUpdateParams`): up or to
+  yearly at once, down at the end of the period. The subscription belongs to the **Instagram
 account**, not the phone or the store account: the server verifies every purchase with Google or
 Apple (`POST /billing/google`, `/billing/apple`), binds it to that account, and answers the
 gallery routes with **402** when it has lapsed. So a subscription bought on an iPhone opens the
@@ -218,6 +242,7 @@ cheto.ai, and changing it signs out:
 ```sh
 adb reverse tcp:3111 tcp:3111
 adb shell am start -n ai.cheto.gallery/com.dmrandevu.gallery.MainActivity --es server http://127.0.0.1:3111
+adb shell "am start -n ai.cheto.gallery/com.dmrandevu.gallery.MainActivity --es server ''"   # back to cheto.ai
 ```
 
 ## Notes

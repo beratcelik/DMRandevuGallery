@@ -39,6 +39,13 @@ final class GalleryViewModel {
     /// A message to flash over the video, cleared by the view once shown.
     var toast: String?
 
+    /// Açık plan değiştirme sayfası ve önceden seçili plan; kapalıysa nil.
+    var upgradeTier: PlanTier?
+
+    /// Instagram planı: bu ayın video hakkı doldu (sunucunun sayfası söyledi). Akışın sonu "hepsini
+    /// gördün" yerine bunu ve yükseltmeyi gösteriyor.
+    private(set) var quotaReached = false
+
     private(set) var blurFaces: Bool
     private(set) var blurPlates: Bool
     private(set) var fastPlates: Bool
@@ -228,6 +235,7 @@ final class GalleryViewModel {
                 // düğmenin rengi videoyla birlikte hazır olmalı.
                 refreshIhbar(fresh)
                 hasMore = page.hasMore
+                if let quota = page.quota { quotaReached = quota.reached }
                 // The server count already reflects everything committed so far.
                 remaining = page.total
 
@@ -429,6 +437,13 @@ final class GalleryViewModel {
         guard let since = backgroundedAt else { return }
         backgroundedAt = nil
         if isFeedStale(away: Date().timeIntervalSince(since)) { reloadFromTop() }
+    }
+
+    /// Plan değişti: Instagram planında gizlenen WhatsApp ve Messenger videoları ve hakkı aşan videolar
+    /// artık geliyor. Akış baştan okunuyor.
+    func onPlanChanged() {
+        quotaReached = false
+        reloadFromTop()
     }
 
     /// Reads the feed again as a fresh launch would. Why from the top: ``isFeedStale(away:)``.

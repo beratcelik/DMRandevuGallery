@@ -65,6 +65,8 @@ struct GalleryPage: Decodable {
     var hasMore: Bool = false
     /// Video-carrying conversations this account has in total, not just on this page.
     var total: Int = 0
+    /// Instagram planı: bu ayın video hakkı; dolduysa yeni videolar sayfaya konmuyor.
+    var quota: Quota?
 }
 
 struct CaptionResponse: Decodable {

@@ -61,6 +61,8 @@ import com.dmrandevu.gallery.ServiceLocator
 import com.dmrandevu.gallery.billing.PlayBilling
 import com.dmrandevu.gallery.data.AccountState
 import com.dmrandevu.gallery.data.Me
+import com.dmrandevu.gallery.data.PlanTier
+import androidx.compose.material3.Button
 import com.dmrandevu.gallery.data.SubscriptionSummary
 import com.dmrandevu.gallery.data.UnauthorizedException
 import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
@@ -104,6 +106,8 @@ fun SettingsSheet(
     /** "Otomatik paylaşım" bölümü; yalnızca API paylaşımının açık olduğu hesapta verilir. */
     publishSection: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit,
+    /** Plan değiştirme sayfasını o plan seçili açar (Ayarlar kapanır). */
+    onUpgrade: (PlanTier) -> Unit,
     onLoggedOut: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSessionLost: () -> Unit
 ) {
@@ -147,11 +151,15 @@ fun SettingsSheet(
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
-                AccountSection(me = me, fallbackHandle = settings.igUsername, toaster = toaster)
+                AccountSection(me = me, fallbackHandle = settings.igUsername, toaster = toaster, onUpgrade = onUpgrade)
 
                 HorizontalDivider(Modifier.padding(vertical = 16.dp))
 
-                ChannelsSection(me = me, toaster = toaster)
+                ChannelsSection(me = me, toaster = toaster, onUpgrade = onUpgrade)
+
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+                AssistantSection(me = me, toaster = toaster, onUpgrade = onUpgrade)
 
                 HorizontalDivider(Modifier.padding(vertical = 16.dp))
 
@@ -238,7 +246,7 @@ fun SettingsSheet(
  * sayfasını açıyor (iptal orada); iPhone'da alınmışsa yalnızca nerede yönetildiği yazıyor.
  */
 @Composable
-private fun AccountSection(me: Me?, fallbackHandle: String, toaster: Toaster) {
+private fun AccountSection(me: Me?, fallbackHandle: String, toaster: Toaster, onUpgrade: (PlanTier) -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val handle = me?.account?.igUsername ?: fallbackHandle
@@ -247,12 +255,28 @@ private fun AccountSection(me: Me?, fallbackHandle: String, toaster: Toaster) {
     if (handle.isNotBlank()) InfoRow(stringResource(R.string.settings_instagram), "@$handle")
 
     val subscription = me?.subscription ?: return
-    InfoRow(stringResource(R.string.settings_subscription), "")
+    val tier = PlanTier.of(subscription.tier)
+    InfoRow(stringResource(R.string.settings_subscription), tier?.let { stringResource(it.title) } ?: "")
     Text(
         text = subscriptionText(SubscriptionSummary.of(subscription)),
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(bottom = 4.dp)
     )
+    subscription.quota?.let { quota ->
+        Text(
+            text = stringResource(R.string.subscription_quota, quota.used, quota.limit),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (quota.reached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    if (PlanTier.canBuyHere(subscription, platform = "google")) {
+        Button(
+            onClick = { onUpgrade(if (tier == PlanTier.IG) PlanTier.CHANNELS else tier ?: PlanTier.CHANNELS) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+        ) { Text(stringResource(R.string.plan_change)) }
+    }
     when (subscription.platform) {
         "google" -> OutlinedButton(
             onClick = {
@@ -290,10 +314,11 @@ private fun subscriptionText(summary: SubscriptionSummary): String = when (summa
 private const val CONNECT_INSTAGRAM = "/portal/connect/instagram"
 private const val CONNECT_WHATSAPP = "/portal/connect/whatsapp"
 private const val CONNECT_MESSENGER = "/portal/connect/messenger"
+private const val ASSISTANT_SETTINGS = "/portal/settings"
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun ChannelsSection(me: Me?, toaster: Toaster) {
+private fun ChannelsSection(me: Me?, toaster: Toaster, onUpgrade: (PlanTier) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var opening by remember { mutableStateOf<String?>(null) }
@@ -323,9 +348,100 @@ private fun ChannelsSection(me: Me?, toaster: Toaster) {
         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
     )
     val channels = me?.channels ?: return
+    val tier = PlanTier.of(me.subscription.tier) ?: PlanTier.CHANNELS
     ChannelRow(R.string.channel_instagram, channels.ig, busy = opening == CONNECT_INSTAGRAM) { connect(CONNECT_INSTAGRAM) }
-    ChannelRow(R.string.channel_whatsapp, channels.wa, busy = opening == CONNECT_WHATSAPP) { connect(CONNECT_WHATSAPP) }
-    ChannelRow(R.string.channel_facebook, channels.fb, busy = opening == CONNECT_MESSENGER) { connect(CONNECT_MESSENGER) }
+    // Instagram planında WhatsApp ve Messenger kilitli: bağlamak yerine plan yükseltme.
+    if (tier.allows("whatsapp")) {
+        ChannelRow(R.string.channel_whatsapp, channels.wa, busy = opening == CONNECT_WHATSAPP) { connect(CONNECT_WHATSAPP) }
+        ChannelRow(R.string.channel_facebook, channels.fb, busy = opening == CONNECT_MESSENGER) { connect(CONNECT_MESSENGER) }
+    } else {
+        LockedChannelRow(R.string.channel_whatsapp) { onUpgrade(PlanTier.CHANNELS) }
+        LockedChannelRow(R.string.channel_facebook) { onUpgrade(PlanTier.CHANNELS) }
+    }
+}
+
+@Composable
+private fun LockedChannelRow(name: Int, onUpgrade: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Text(stringResource(name), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.channel_locked),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        TextButton(onClick = onUpgrade) { Text(stringResource(R.string.channel_upgrade)) }
+    }
+}
+
+/**
+ * Cheto asistanı: açık mı kapalı mı. Açmak için ya Cheto Profesyonel'e geçiliyor (planda yoksa) ya
+ * da asistan Cheto'nun ayarlarında kuruluyor (tarayıcıda, sunucu yalnızca Profesyonel'e açıyor).
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun AssistantSection(me: Me?, toaster: Toaster, onUpgrade: (PlanTier) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var opening by remember { mutableStateOf(false) }
+    val assistant = me?.assistant ?: return
+
+    fun openSettings() {
+        if (opening) return
+        opening = true
+        scope.launch {
+            try {
+                val url = ServiceLocator.repository.webSession(ASSISTANT_SETTINGS)
+                if (!openInBrowser(context, url)) toaster.show(R.string.channel_open_failed, long = true)
+            } catch (e: UnauthorizedException) {
+                // Ağ ara katmanı anahtarı zaten sildi; ekran girişe dönüyor.
+            } catch (e: Exception) {
+                toaster.show(R.string.channel_open_failed, long = true)
+            } finally {
+                opening = false
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(R.string.assistant_title), style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = stringResource(if (assistant.enabled) R.string.assistant_on else R.string.assistant_off),
+            color = if (assistant.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge
+        )
+    }
+    Text(
+        text = stringResource(if (assistant.included) R.string.assistant_hint_setup else R.string.assistant_hint_locked),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+    )
+    when {
+        !assistant.included -> Button(
+            onClick = { onUpgrade(PlanTier.PRO) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(stringResource(R.string.assistant_upgrade)) }
+
+        else -> OutlinedButton(
+            onClick = ::openSettings,
+            enabled = !opening,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(if (assistant.enabled) R.string.assistant_settings else R.string.assistant_setup))
+        }
+    }
 }
 
 @Composable

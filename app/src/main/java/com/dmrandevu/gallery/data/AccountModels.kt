@@ -10,7 +10,23 @@ import kotlinx.serialization.Serializable
 data class Me(
     val account: MeAccount,
     val channels: Channels = Channels(),
-    val subscription: Subscription = Subscription()
+    val subscription: Subscription = Subscription(),
+    val assistant: Assistant = Assistant()
+)
+
+/** Cheto asistanı: plan içeriyor mu, açık mı (sunucu: galleryAppRoutes.assistantOf). */
+@Serializable
+data class Assistant(
+    val included: Boolean = false,
+    val enabled: Boolean = false
+)
+
+/** Instagram planının aylık video hakkı (sunucu: utils/galleryQuota). */
+@Serializable
+data class Quota(
+    val limit: Int = 100,
+    val used: Int = 0,
+    val reached: Boolean = false
 )
 
 @Serializable
@@ -50,7 +66,13 @@ data class Subscription(
      * Satın almaya iliştirilen hesap etiketi (Play'de obfuscatedAccountId). Sunucu, bir satın almanın
      * başka bir Instagram hesabı için gösterilmesini buna bakarak reddediyor.
      */
-    val accountTag: String? = null
+    val accountTag: String? = null,
+    /** "ig", "channels", "pro" ya da abonelik yoksa null; bkz. [PlanTier]. */
+    val tier: String? = null,
+    /** Aboneliğin geldiği yer: "store", "web" (Cheto üyeliği), "managed", "demo". */
+    val source: String? = null,
+    /** Yalnızca Instagram planında. */
+    val quota: Quota? = null
 )
 
 @Serializable

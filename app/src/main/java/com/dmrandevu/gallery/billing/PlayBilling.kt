@@ -15,6 +15,7 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
+import com.dmrandevu.gallery.data.PlanTier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -46,15 +47,18 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
         data class Failed(val code: Int, val debugMessage: String) : Event
     }
 
-    /**
-     * Play'den yüklenen planlar (aylık, yıllık) ve ödeme sayfasını açmak için gereken ürün.
-     * [currencyCode] yıllığın aylık karşılığını yazmak için.
-     */
-    class Loaded internal constructor(
+    /** Bir planın Play'deki aboneliği: aylık ve yıllık seçenekleri, ödeme sayfası için ürün. */
+    class TierOffer internal constructor(
+        val tier: PlanTier,
         val plans: List<SubscriptionOffers.Shown>,
-        val currencyCode: String,
         internal val details: ProductDetails
     )
+
+    /** Play'den yüklenen planlar; [currencyCode] yıllığın aylık karşılığını yazmak için. */
+    class Loaded internal constructor(val tiers: List<TierOffer>, val currencyCode: String)
+
+    /** Bu Google hesabında süren abonelik: plan değiştirirken eskisinin yerine geçmek için. */
+    class Owned internal constructor(val tier: PlanTier, val purchaseToken: String)
 
     private val client = BillingClient.newBuilder(context.applicationContext)
         .setListener(this)
@@ -95,17 +99,17 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
         }
     }
 
-    /** Ödeme ekranındaki teklif; Play'e ulaşılamazsa ya da ürün mağazada yoksa null. */
+    /** Ödeme ekranındaki planlar; Play'e ulaşılamazsa ya da ürünler mağazada yoksa null. */
     suspend fun loadOffer(): Loaded? {
         if (!connect()) return null
         val params = QueryProductDetailsParams.newBuilder()
             .setProductList(
-                listOf(
+                PRODUCTS.values.map { id ->
                     QueryProductDetailsParams.Product.newBuilder()
-                        .setProductId(PRODUCT_ID)
+                        .setProductId(id)
                         .setProductType(BillingClient.ProductType.SUBS)
                         .build()
-                )
+                }
             )
             .build()
         val result = client.queryProductDetails(params)
@@ -113,25 +117,40 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
             Log.w(TAG, "product details: ${result.billingResult.responseCode} ${result.billingResult.debugMessage}")
             return null
         }
-        val details = result.productDetailsList?.firstOrNull { it.productId == PRODUCT_ID } ?: return null
-        val offerDetails = details.subscriptionOfferDetails.orEmpty()
-        val offers = offerDetails.map { offer ->
-            SubscriptionOffers.Offer(
-                token = offer.offerToken,
-                offerId = offer.offerId,
-                phases = offer.pricingPhases.pricingPhaseList.map {
-                    SubscriptionOffers.Phase(it.priceAmountMicros, it.formattedPrice, it.billingPeriod, it.billingCycleCount)
-                },
-                basePlanId = offer.basePlanId
-            )
+        var currency = "TRY"
+        val tiers = PRODUCTS.mapNotNull { (tier, id) ->
+            val details = result.productDetailsList?.firstOrNull { it.productId == id } ?: return@mapNotNull null
+            val offerDetails = details.subscriptionOfferDetails.orEmpty()
+            offerDetails.firstOrNull()?.pricingPhases?.pricingPhaseList?.lastOrNull()?.priceCurrencyCode?.let { currency = it }
+            val offers = offerDetails.map { offer ->
+                SubscriptionOffers.Offer(
+                    token = offer.offerToken,
+                    offerId = offer.offerId,
+                    phases = offer.pricingPhases.pricingPhaseList.map {
+                        SubscriptionOffers.Phase(it.priceAmountMicros, it.formattedPrice, it.billingPeriod, it.billingCycleCount)
+                    },
+                    basePlanId = offer.basePlanId
+                )
+            }
+            SubscriptionOffers.plans(offers).takeIf { it.isNotEmpty() }?.let { TierOffer(tier, it, details) }
         }
-        val plans = SubscriptionOffers.plans(offers).takeIf { it.isNotEmpty() } ?: return null
-        val currency = offerDetails.firstOrNull()?.pricingPhases?.pricingPhaseList?.lastOrNull()?.priceCurrencyCode ?: "TRY"
-        return Loaded(plans, currency, details)
+        return tiers.takeIf { it.isNotEmpty() }?.let { Loaded(it, currency) }
     }
 
-    /** Play'in ödeme sayfasını [plan] için açar; sonucu [events]'ten gelir. */
-    fun launch(activity: Activity, offer: Loaded, plan: SubscriptionOffers.Shown, accountTag: String?): Boolean {
+    /**
+     * Play'in ödeme sayfasını [plan] için açar; sonucu [events]'ten gelir.
+     *
+     * [current] varsa plan DEĞİŞTİRİLİYOR: yeni abonelik eskisinin yerine geçiyor, yoksa kişi iki
+     * abonelik birden öderdi. Büyük plana ya da yıllığa geçiş hemen olur (kalan süre yeni plana
+     * sayılır), küçüğe geçiş dönem sonunda.
+     */
+    fun launch(
+        activity: Activity,
+        offer: TierOffer,
+        plan: SubscriptionOffers.Shown,
+        accountTag: String?,
+        current: Owned?
+    ): Boolean {
         val product = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(offer.details)
             .setOfferToken(plan.token)
@@ -139,6 +158,21 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(product))
             .apply { if (!accountTag.isNullOrBlank()) setObfuscatedAccountId(accountTag) }
+            .apply {
+                if (current != null) {
+                    val immediate = offer.tier > current.tier ||
+                        (offer.tier == current.tier && plan.period?.unit == SubscriptionOffers.Period.Unit.YEAR)
+                    setSubscriptionUpdateParams(
+                        BillingFlowParams.SubscriptionUpdateParams.newBuilder()
+                            .setOldPurchaseToken(current.purchaseToken)
+                            .setSubscriptionReplacementMode(
+                                if (immediate) BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.WITH_TIME_PRORATION
+                                else BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.DEFERRED
+                            )
+                            .build()
+                    )
+                }
+            }
             .build()
         val result = client.launchBillingFlow(activity, params)
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
@@ -164,9 +198,24 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
         }
         return result.purchasesList
             .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-            .filter { PRODUCT_ID in it.products }
+            .filter { p -> p.products.any { it in PRODUCTS.values } }
             .filter { !unacknowledgedOnly || !it.isAcknowledged }
             .map { it.purchaseToken }
+    }
+
+    /** Bu Google hesabında süren Gallery aboneliği, varsa. */
+    suspend fun ownedSubscription(): Owned? {
+        if (!connect()) return null
+        val result = client.queryPurchasesAsync(
+            QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
+        )
+        if (result.billingResult.responseCode != BillingClient.BillingResponseCode.OK) return null
+        for (purchase in result.purchasesList) {
+            if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) continue
+            val tier = PRODUCTS.entries.firstOrNull { it.value in purchase.products }?.key ?: continue
+            return Owned(tier, purchase.purchaseToken)
+        }
+        return null
     }
 
     override fun onPurchasesUpdated(result: BillingResult, purchases: List<Purchase>?) {
@@ -190,14 +239,18 @@ class PlayBilling(context: Context) : PurchasesUpdatedListener {
 
     companion object {
         /**
-         * Play Console'daki abonelik: iki temel planı var, `monthly` ve `yearly` (her birinde 7 günlük
-         * ücretsiz deneme teklifi). Sunucudaki GALLERY_PRODUCT_IDS listesinde de olmalı.
+         * Play Console'daki abonelikler, plan başına bir tane; her birinde `monthly` ve `yearly` temel
+         * planları ve 7 günlük ücretsiz deneme teklifi. Sunucudaki productTiers'ta da olmalılar.
          */
-        const val PRODUCT_ID = "cheto_gallery"
+        val PRODUCTS = linkedMapOf(
+            PlanTier.IG to "gallery_ig",
+            PlanTier.CHANNELS to "gallery_all",
+            PlanTier.PRO to "gallery_pro"
+        )
         private const val TAG = "PlayBilling"
         private const val CONNECT_TIMEOUT_MS = 10_000L
 
         fun manageUrl(packageName: String) =
-            "https://play.google.com/store/account/subscriptions?sku=$PRODUCT_ID&package=$packageName"
+            "https://play.google.com/store/account/subscriptions?package=$packageName"
     }
 }

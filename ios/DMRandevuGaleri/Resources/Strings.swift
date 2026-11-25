@@ -43,6 +43,28 @@ enum Strings {
         "\(trial) ücretsiz, sonra \(price) / \(unit)"
     }
     static func paywallPrice(_ price: String, _ unit: String) -> String { "\(price) / \(unit)" }
+    static let planChooseTitle = "Planını seç"
+    static let planNameIg = "Instagram"
+    static let planNameChannels = "Tüm kanallar"
+    static let planNamePro = "Cheto Profesyonel"
+    static let planIgF1 = "Instagram DM'lerine gelen videolar"
+    static let planIgF2 = "Ayda 100 video"
+    static let planChannelsF1 = "Instagram, WhatsApp ve Messenger videoları"
+    static let planChannelsF2 = "Sınırsız video"
+    static let planCommonFilters = "Yüz ve plaka bulanıklaştırma, altyazı, filigran, küfür bipi"
+    static let planProF1 = "Tüm kanallar planındaki her şey"
+    static let planProF2 = "Cheto asistanı: DM'lere 7/24 yanıt, randevu"
+    static let planProF3 = "Cheto Profesyonel üyeliği; web'deki üyelikle aynı"
+    static let planCurrent = "Mevcut plan"
+    static let planChange = "Planı değiştir"
+    static let planUpgrade = "Planı yükselt"
+    static let planOtherStoreGoogle = "Aboneliğin Google Play'de. Planını Android telefondan değiştirebilirsin."
+    static let planFromWeb = "Cheto üyeliğinle Cheto Profesyonel planın açık; burada ayrıca abone olman gerekmiyor."
+    static let planManaged = "Bu hesap yönetilen bir hesap; bütün planlar açık."
+    static let quotaReachedTitle = "Bu ayın video hakkı doldu"
+    static func quotaReachedBody(_ limit: Int) -> String {
+        "Instagram planı ayda \(limit) video gösterir. Sınırsız video ve WhatsApp, Messenger için Tüm kanallar planına geç."
+    }
     static let planMonthly = "Aylık"
     static let planYearly = "Yıllık"
     static func planSavings(_ percent: Int) -> String { "%\(percent) indirim" }
@@ -178,6 +200,18 @@ enum Strings {
     static let subscriptionInactive = "Abonelik yok"
     static let subscriptionManage = "Aboneliği yönet"
     static let subscriptionManageGoogle = "Android'de alındı; Google Play'den yönetilir."
+    static func subscriptionQuota(_ used: Int, _ limit: Int) -> String { "Bu ay \(used) / \(limit) video" }
+    static let channelLocked = "Tüm kanallar planında"
+    static let channelUpgrade = "Yükselt"
+    static let assistantTitle = "Cheto asistanı"
+    static let assistantOn = "Açık"
+    static let assistantOff = "Kapalı"
+    static let assistantHintLocked =
+        "Asistan Instagram, WhatsApp ve Messenger DM'lerine 7/24 yanıt verir, randevu alır. Cheto Profesyonel üyeliğiyle açılır."
+    static let assistantUpgrade = "Cheto Profesyonel'e geç"
+    static let assistantHintSetup = "Asistanı Cheto'da kurup açabilirsin; ayarlar tarayıcıda açılır."
+    static let assistantSetup = "Asistanı kur ve aç"
+    static let assistantSettings = "Asistan ayarları"
     static let settingsChannels = "Kanallar"
     static let settingsChannelsHint =
         "Bağlı kanallara gelen videolar galeride görünür. Bağlama sayfası tarayıcıda açılır; bitince uygulamaya dönülür."

@@ -38,6 +38,8 @@ struct GalleryView: View {
 
             if model.loading && model.items.isEmpty {
                 ProgressView().tint(.white)
+            } else if model.items.isEmpty && model.quotaReached {
+                QuotaReachedView { model.upgradeTier = .channels }
             } else if model.items.isEmpty {
                 Text(Strings.emptyGallery)
                     .foregroundStyle(.white)
@@ -103,6 +105,14 @@ struct GalleryView: View {
                 subtitleStyle: model.subtitleStyle,
                 onSubtitleStyle: { model.setSubtitleStyle($0) },
                 publishModel: model.publishAvailable ? model : nil,
+                onUpgrade: { tier in
+                    // İki sayfa aynı anda açılamıyor: Ayarlar kapanırken plan sayfası açılmazdı.
+                    showSettings = false
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(450))
+                        model.upgradeTier = tier
+                    }
+                },
                 onLoggedOut: {
                     showSettings = false
                     // Bekleyen bir silme ya da karar çıkış anında düşerse güvenli yönde kaybolur:
@@ -138,6 +148,13 @@ struct GalleryView: View {
             guard let notice else { return }
             model.toast = notice
             ServiceLocator.account.notice = nil
+        }
+        .onChange(of: ServiceLocator.account.me?.subscription.tier) { _, _ in
+            // Plan değişti: gizlenen kanallar ve hakkı aşan videolar artık geliyor.
+            model.onPlanChanged()
+        }
+        .sheet(item: $model.upgradeTier) { tier in
+            UpgradeSheet(account: ServiceLocator.account, initialTier: tier)
         }
         .onChange(of: model.sessionLost) { _, lost in
             guard lost else { return }
@@ -216,6 +233,8 @@ struct GalleryView: View {
                 EndOfFeedPage(
                     isActivePage: currentPageID == GalleryViewModel.endPageID,
                     stillLoading: model.loading || model.hasMore,
+                    quotaReached: model.quotaReached,
+                    onUpgrade: { model.upgradeTier = .channels },
                     playerManager: playerManager,
                     onNeedMore: { await model.loadMore() }
                 )
@@ -281,6 +300,29 @@ struct GalleryView: View {
     }
 }
 
+/// Instagram planının bu ayki video hakkı doldu: yeni videolar sunucuda bekliyor, gösterilmiyor. Hak
+/// gelecek ay yenileniyor; hemen görmek için Tüm kanallar planı. Android ikizi: `QuotaReached`.
+private struct QuotaReachedView: View {
+    let onUpgrade: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(Strings.quotaReachedTitle)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.white)
+            Text(Strings.quotaReachedBody(ServiceLocator.account.me?.subscription.quota?.limit ?? 100))
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.7))
+            Button(Strings.planUpgrade, action: onUpgrade)
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 12)
+                .accessibilityIdentifier("quotaUpgrade")
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 32)
+    }
+}
+
 /// A message over the video that takes itself away again. Android twin: `ToastHost` in
 /// InAppToast.kt, which copies this look. Android draws its own for the same reason iOS has to:
 /// the system toast there carries the app's icon.
@@ -331,6 +373,8 @@ struct ToastView: View {
 private struct EndOfFeedPage: View {
     let isActivePage: Bool
     let stillLoading: Bool
+    let quotaReached: Bool
+    let onUpgrade: () -> Void
     let playerManager: PlayerManager
     let onNeedMore: () async -> Void
 
@@ -339,6 +383,8 @@ private struct EndOfFeedPage: View {
             Color.black
             if stillLoading {
                 ProgressView().tint(.white)
+            } else if quotaReached {
+                QuotaReachedView(onUpgrade: onUpgrade)
             } else {
                 VStack(spacing: 0) {
                     Image(systemName: "checkmark.circle.fill")

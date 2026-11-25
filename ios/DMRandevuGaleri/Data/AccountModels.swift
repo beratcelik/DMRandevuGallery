@@ -6,11 +6,18 @@ struct Me: Decodable, Equatable {
     var account: MeAccount
     var channels = Channels()
     var subscription = Subscription()
+    var assistant = Assistant()
 
-    init(account: MeAccount, channels: Channels = Channels(), subscription: Subscription = Subscription()) {
+    init(
+        account: MeAccount,
+        channels: Channels = Channels(),
+        subscription: Subscription = Subscription(),
+        assistant: Assistant = Assistant()
+    ) {
         self.account = account
         self.channels = channels
         self.subscription = subscription
+        self.assistant = assistant
     }
 
     init(from decoder: Decoder) throws {
@@ -18,9 +25,51 @@ struct Me: Decodable, Equatable {
         account = try c.decode(MeAccount.self, forKey: .account)
         channels = try c.decodeIfPresent(Channels.self, forKey: .channels) ?? Channels()
         subscription = try c.decodeIfPresent(Subscription.self, forKey: .subscription) ?? Subscription()
+        assistant = try c.decodeIfPresent(Assistant.self, forKey: .assistant) ?? Assistant()
     }
 
-    private enum CodingKeys: String, CodingKey { case account, channels, subscription }
+    private enum CodingKeys: String, CodingKey { case account, channels, subscription, assistant }
+}
+
+/// Cheto asistanı: plan içeriyor mu, açık mı (sunucu: galleryAppRoutes.assistantOf).
+struct Assistant: Decodable, Equatable {
+    var included = false
+    var enabled = false
+
+    init(included: Bool = false, enabled: Bool = false) {
+        self.included = included
+        self.enabled = enabled
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        included = try c.decodeIfPresent(Bool.self, forKey: .included) ?? false
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+    }
+
+    private enum CodingKeys: String, CodingKey { case included, enabled }
+}
+
+/// Instagram planının aylık video hakkı (sunucu: utils/galleryQuota).
+struct Quota: Decodable, Equatable {
+    var limit = 100
+    var used = 0
+    var reached = false
+
+    init(limit: Int = 100, used: Int = 0, reached: Bool = false) {
+        self.limit = limit
+        self.used = used
+        self.reached = reached
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        limit = try c.decodeIfPresent(Int.self, forKey: .limit) ?? 100
+        used = try c.decodeIfPresent(Int.self, forKey: .used) ?? 0
+        reached = try c.decodeIfPresent(Bool.self, forKey: .reached) ?? false
+    }
+
+    private enum CodingKeys: String, CodingKey { case limit, used, reached }
 }
 
 struct MeAccount: Decodable, Equatable {
@@ -88,6 +137,12 @@ struct Subscription: Decodable, Equatable {
     /// Satın almaya iliştirilen hesap etiketi (StoreKit'te appAccountToken). Sunucu, bir satın almanın
     /// başka bir Instagram hesabı için gösterilmesini buna bakarak reddediyor.
     var accountTag: String?
+    /// "ig", "channels", "pro" ya da abonelik yoksa nil; bkz. ``PlanTier``.
+    var tier: String?
+    /// Aboneliğin geldiği yer: "store", "web" (Cheto üyeliği), "managed", "demo".
+    var source: String?
+    /// Yalnızca Instagram planında.
+    var quota: Quota?
 
     init(
         entitled: Bool = false,
@@ -97,8 +152,14 @@ struct Subscription: Decodable, Equatable {
         expiresAt: String? = nil,
         autoRenew: Bool? = nil,
         trial: Bool = false,
-        accountTag: String? = nil
+        accountTag: String? = nil,
+        tier: String? = nil,
+        source: String? = nil,
+        quota: Quota? = nil
     ) {
+        self.tier = tier
+        self.source = source
+        self.quota = quota
         self.entitled = entitled
         self.status = status
         self.platform = platform
@@ -119,10 +180,13 @@ struct Subscription: Decodable, Equatable {
         autoRenew = try c.decodeIfPresent(Bool.self, forKey: .autoRenew)
         trial = try c.decodeIfPresent(Bool.self, forKey: .trial) ?? false
         accountTag = try c.decodeIfPresent(String.self, forKey: .accountTag)
+        tier = try c.decodeIfPresent(String.self, forKey: .tier)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        quota = try c.decodeIfPresent(Quota.self, forKey: .quota)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case entitled, status, platform, productId, expiresAt, autoRenew, trial, accountTag
+        case entitled, status, platform, productId, expiresAt, autoRenew, trial, accountTag, tier, source, quota
     }
 }
 

@@ -393,14 +393,19 @@ final class GalleryUITests: XCTestCase {
         }
         // Instagram girişi bir tarayıcı oturumu; test onu süremez. Demo girişi logoya uzun basınca.
         app.descendants(matching: .any)["loginLogo"].press(forDuration: 1.2)
-        let username = app.textFields["demoUsername"]
+        let username = app.alerts["Demo hesabı"].textFields.firstMatch
         XCTAssertTrue(username.waitForExistence(timeout: 5), "the demo login did not open")
         username.tap()
         username.typeText(user)
-        let password = app.secureTextFields["demoPassword"]
+        let password = app.alerts["Demo hesabı"].secureTextFields.firstMatch
         password.tap()
         password.typeText(secret)
-        app.buttons["demoSubmit"].tap()
+        app.buttons["demoSubmit"].firstMatch.tap()
+        // iOS "Parolayı kaydet?" diye soruyor; açık kalırsa her şeyin önünde duruyor.
+        for label in ["Not Now", "Şimdi Değil"] where app.buttons[label].waitForExistence(timeout: 4) {
+            app.buttons[label].tap()
+            break
+        }
     }
 
     @MainActor

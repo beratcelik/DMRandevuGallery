@@ -14,11 +14,20 @@ import StoreKit
 @MainActor
 final class StoreBilling {
 
-    /// App Store Connect'teki abonelikler, aynı grupta (yükseltme ve düşürme App Store'un işi), her
-    /// birinde 7 günlük ücretsiz deneme. Sunucudaki GALLERY_PRODUCT_IDS listesinde de olmalılar.
-    static let monthlyID = "ai.cheto.gallery.monthly"
-    static let yearlyID = "ai.cheto.gallery.yearly"
-    static let productIDs: Set<String> = [monthlyID, yearlyID]
+    /// App Store Connect'teki abonelikler: tek grup, plan ve dönem başına bir ürün, her birinde 7
+    /// günlük ücretsiz deneme. Grup düzeyleri Profesyonel > Tüm kanallar > Instagram: büyük plana
+    /// geçiş hemen, küçüğe geçiş dönem sonunda, ikisi de App Store'un işi. Sunucudaki productTiers'ta
+    /// da olmalılar.
+    nonisolated static let products: [PlanTier: (monthly: String, yearly: String)] = [
+        .ig: ("ai.cheto.gallery.ig.monthly", "ai.cheto.gallery.ig.yearly"),
+        .channels: ("ai.cheto.gallery.all.monthly", "ai.cheto.gallery.all.yearly"),
+        .pro: ("ai.cheto.gallery.pro.monthly", "ai.cheto.gallery.pro.yearly"),
+    ]
+    nonisolated static let productIDs: Set<String> = Set(products.values.flatMap { [$0.monthly, $0.yearly] })
+
+    nonisolated static func tier(of productID: String) -> PlanTier? {
+        products.first { $0.value.monthly == productID || $0.value.yearly == productID }?.key
+    }
 
     /// Ödeme ekranında gösterilen bir plan. `trial` yalnızca kişi tanıtım teklifine UYGUNSA dolu
     /// (ücretsiz deneme abonelik grubunda Apple kimliği başına bir kez); uygun değilse "ücretsiz"
@@ -31,7 +40,8 @@ final class StoreBilling {
         let trialPeriods: Int
 
         var id: String { product.id }
-        var isYearly: Bool { product.id == StoreBilling.yearlyID }
+        var tier: PlanTier { StoreBilling.tier(of: product.id) ?? .channels }
+        var isYearly: Bool { period?.unit == .year }
     }
 
     enum Outcome {
@@ -42,7 +52,8 @@ final class StoreBilling {
         case failed
     }
 
-    /// Ödeme ekranındaki planlar, aylık önce; App Store'a ulaşılamazsa ya da ürün yoksa boş.
+    /// Ödeme ekranındaki planlar (plan ve dönem başına bir tane); App Store'a ulaşılamazsa ya da
+    /// ürün yoksa boş.
     func loadOffers() async -> [Offer] {
         guard let products = try? await Product.products(for: Self.productIDs) else { return [] }
         var offers: [Offer] = []
@@ -63,7 +74,7 @@ final class StoreBilling {
                 trialPeriods: trialPeriods
             ))
         }
-        return offers.sorted { !$0.isYearly && $1.isYearly }
+        return offers.sorted { ($0.tier, $0.isYearly ? 1 : 0) < ($1.tier, $1.isYearly ? 1 : 0) }
     }
 
     /// Satın alma seçenekleri: hesabın etiketi (sunucunun verdiği UUID).

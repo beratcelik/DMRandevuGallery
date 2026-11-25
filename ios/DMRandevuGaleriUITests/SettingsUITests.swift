@@ -156,9 +156,14 @@ final class SettingsUITests: XCTestCase {
         let logo = app.descendants(matching: .any)["loginLogo"]
         XCTAssertTrue(logo.waitForExistence(timeout: 15), "the login screen is not showing")
         logo.press(forDuration: 1.2)
-        replace(app.textFields["demoUsername"], with: account)
-        replace(app.secureTextFields["demoPassword"], with: "demo")
-        app.buttons["demoSubmit"].tap()
+        replace(app.alerts["Demo hesabı"].textFields.firstMatch, with: account)
+        replace(app.alerts["Demo hesabı"].secureTextFields.firstMatch, with: "demo")
+        app.buttons["demoSubmit"].firstMatch.tap()
+        // iOS "Parolayı kaydet?" diye soruyor; açık kalırsa her şeyin önünde duruyor.
+        for label in ["Not Now", "Şimdi Değil"] where app.buttons[label].waitForExistence(timeout: 4) {
+            app.buttons[label].tap()
+            break
+        }
         // Bir sistem uyarısı (yerel ağ izni) çıktıysa kesme izleyicisi ancak bir etkileşimde
         // devreye giriyor; ekranın üst orta kısmına zararsız tek bir dokunuş.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()

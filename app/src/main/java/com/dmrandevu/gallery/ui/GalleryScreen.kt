@@ -50,6 +50,10 @@ import kotlinx.coroutines.launch
 import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.ServiceLocator
 import com.dmrandevu.gallery.data.AccountSession
+import com.dmrandevu.gallery.data.AccountState
+import com.dmrandevu.gallery.data.PlanTier
+import androidx.compose.material3.Button
+import androidx.compose.ui.text.style.TextAlign
 import com.dmrandevu.gallery.player.PlaybackFailure
 import com.dmrandevu.gallery.player.PlayerManager
 
@@ -145,6 +149,19 @@ fun GalleryScreen(
         playerManager.setWatermark(viewModel.activeWatermark())
     }
 
+    // Plan değişince (Ayarlar'dan ya da ödeme sayfasından) akış yeniden okunuyor: Instagram
+    // planında gizlenen kanallar ve hakkı aşan videolar artık geliyor.
+    val accountState by ServiceLocator.account.state.collectAsStateWithLifecycle()
+    val me = (accountState as? AccountState.Ready)?.me
+    val tier = me?.subscription?.tier
+    var shownTier by remember { mutableStateOf(tier) }
+    LaunchedEffect(tier) {
+        if (tier != shownTier) {
+            shownTier = tier
+            viewModel.onPlanChanged()
+        }
+    }
+
     // Hesaptan gelen cümleler: tarayıcıdan dönen kanal bağlama sonucu ("WhatsApp bağlandı").
     LaunchedEffect(Unit) {
         ServiceLocator.account.notices.collect { notice ->
@@ -184,6 +201,12 @@ fun GalleryScreen(
                 loading && viewModel.items.isEmpty() ->
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
 
+                viewModel.items.isEmpty() && viewModel.quotaReached ->
+                    QuotaReached(
+                        onUpgrade = { viewModel.upgradeTier = PlanTier.CHANNELS },
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+
                 viewModel.items.isEmpty() ->
                     Column(
                         modifier = Modifier.align(Alignment.Center),
@@ -218,6 +241,8 @@ fun GalleryScreen(
                         EndOfFeedPage(
                             isActivePage = pagerState.settledPage == page,
                             stillLoading = loading || hasMore,
+                            quotaReached = viewModel.quotaReached,
+                            onUpgrade = { viewModel.upgradeTier = PlanTier.CHANNELS },
                             playerManager = playerManager,
                             onNeedMore = { viewModel.loadMore() },
                             modifier = Modifier.padding(padding)
@@ -318,6 +343,10 @@ fun GalleryScreen(
                         }
                     },
                     onDismiss = { viewModel.settingsOpen = false },
+                    onUpgrade = { wanted ->
+                        viewModel.settingsOpen = false
+                        viewModel.upgradeTier = wanted
+                    },
                     onLoggedOut = {
                         viewModel.settingsOpen = false
                         // Çıkıştan sonra önceki kişiden hiçbir şey kalmasın: yüklenmiş konuşmalar,
@@ -329,6 +358,17 @@ fun GalleryScreen(
                         viewModel.settingsOpen = false
                         viewModel.reportSessionLost()
                     }
+                )
+            }
+
+            val upgrade = viewModel.upgradeTier
+            if (upgrade != null && me != null) {
+                UpgradeSheet(
+                    me = me,
+                    account = ServiceLocator.account,
+                    initialTier = upgrade,
+                    toaster = toaster,
+                    onDismiss = { viewModel.upgradeTier = null }
                 )
             }
         }
@@ -365,6 +405,8 @@ private fun Context.findActivity(): ComponentActivity? {
 private fun EndOfFeedPage(
     isActivePage: Boolean,
     stillLoading: Boolean,
+    quotaReached: Boolean,
+    onUpgrade: () -> Unit,
     playerManager: PlayerManager,
     onNeedMore: () -> Unit,
     modifier: Modifier = Modifier
@@ -381,6 +423,8 @@ private fun EndOfFeedPage(
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         if (stillLoading) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
+        } else if (quotaReached) {
+            QuotaReached(onUpgrade = onUpgrade, modifier = Modifier.align(Alignment.Center))
         } else {
             Column(
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
@@ -406,6 +450,35 @@ private fun EndOfFeedPage(
                 )
             }
         }
+    }
+}
+
+/**
+ * Instagram planının bu ayki video hakkı doldu: yeni videolar sunucuda bekliyor, gösterilmiyor.
+ * Hak gelecek ay yenileniyor; hemen görmek için Tüm kanallar planı.
+ */
+@Composable
+private fun QuotaReached(onUpgrade: () -> Unit, modifier: Modifier = Modifier) {
+    val limit = (ServiceLocator.account.me?.subscription?.quota?.limit) ?: 100
+    Column(
+        modifier = modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.quota_reached_title),
+            color = Color.White,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.quota_reached_body, limit),
+            color = Color.White.copy(alpha = 0.7f),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onUpgrade) { Text(stringResource(R.string.plan_upgrade)) }
     }
 }
 

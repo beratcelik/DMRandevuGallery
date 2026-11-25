@@ -96,12 +96,12 @@ struct LoginView: View {
             .padding(.bottom, 24)
         }
         .alert(Strings.loginDemoTitle, isPresented: $demoOpen) {
+            // Uyarı penceresindeki alanlar kimlik taşımıyor (yalnızca düğmeler); UI testleri onları
+            // pencerenin içinde arıyor.
             TextField(Strings.loginUsername, text: $demoUser)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .accessibilityIdentifier("demoUsername")
             SecureField(Strings.loginPassword, text: $demoPassword)
-                .accessibilityIdentifier("demoPassword")
             Button(Strings.loginSubmit) {
                 let user = demoUser, password = demoPassword
                 demoPassword = ""
@@ -139,7 +139,11 @@ private struct AppMark: View {
                 .offset(x: 2, y: -3)
         }
         .frame(width: 96, height: 96)
-        .accessibilityHidden(true)
+        // Tek bir öğe: içindeki simgeler okunmuyor, ama logo bulunabilir kalıyor (UI testleri gizli
+        // demo girişini ona uzun basarak açıyor).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Strings.loginTitle)
+        .accessibilityAddTraits(.isImage)
     }
 }
 

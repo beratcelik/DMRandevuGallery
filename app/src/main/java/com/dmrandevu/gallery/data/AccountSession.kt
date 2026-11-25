@@ -224,8 +224,15 @@ class AccountSession(
 
     suspend fun loadOffer(): PlayBilling.Loaded? = runCatching { billing.loadOffer() }.getOrNull()
 
-    fun purchase(activity: Activity, offer: PlayBilling.Loaded, plan: SubscriptionOffers.Shown) {
-        billing.launch(activity, offer, plan, me?.subscription?.accountTag)
+    /**
+     * [plan]'ı satın alır; bu Google hesabında süren bir Gallery aboneliği varsa onun yerine geçer
+     * (plan değiştirme), yoksa kişi iki abonelik birden öderdi.
+     */
+    fun purchase(activity: Activity, offer: PlayBilling.TierOffer, plan: SubscriptionOffers.Shown) {
+        scope.launch {
+            val current = runCatching { billing.ownedSubscription() }.getOrNull()
+            billing.launch(activity, offer, plan, me?.subscription?.accountTag, current)
+        }
     }
 
     /**

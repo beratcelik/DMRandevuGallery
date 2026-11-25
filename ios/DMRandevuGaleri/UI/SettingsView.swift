@@ -26,6 +26,8 @@ struct SettingsView: View {
     let onSubtitleStyle: (SubtitleStyle) -> Void
     /// "Otomatik paylaşım" bölümü için; yalnızca API paylaşımının açık olduğu hesapta verilir.
     let publishModel: GalleryViewModel?
+    /// Plan değiştirme sayfasını o plan seçili açar (Ayarlar kapanır).
+    let onUpgrade: (PlanTier) -> Void
     let onLoggedOut: () -> Void
     let onSessionLost: () -> Void
 
@@ -49,6 +51,7 @@ struct SettingsView: View {
         subtitleStyle: SubtitleStyle,
         onSubtitleStyle: @escaping (SubtitleStyle) -> Void,
         publishModel: GalleryViewModel? = nil,
+        onUpgrade: @escaping (PlanTier) -> Void,
         onLoggedOut: @escaping () -> Void,
         onSessionLost: @escaping () -> Void
     ) {
@@ -58,6 +61,7 @@ struct SettingsView: View {
         self.subtitlesOn = subtitlesOn
         self.onSubtitleStyle = onSubtitleStyle
         self.publishModel = publishModel
+        self.onUpgrade = onUpgrade
         self.onLoggedOut = onLoggedOut
         self.onSessionLost = onSessionLost
         _watermarkStyle = State(initialValue: watermarkStyle)
@@ -69,6 +73,7 @@ struct SettingsView: View {
         static let instagram = "/portal/connect/instagram"
         static let whatsapp = "/portal/connect/whatsapp"
         static let messenger = "/portal/connect/messenger"
+        static let assistant = "/portal/settings"
     }
 
     private let settings = ServiceLocator.settings!
@@ -93,6 +98,8 @@ struct SettingsView: View {
                 accountSection
 
                 channelsSection
+
+                assistantSection
 
                 watermarkSection
 
@@ -300,11 +307,23 @@ private extension SettingsView {
                 LabeledContent(Strings.settingsInstagram, value: "@\(handle)")
             }
             if let subscription = me?.subscription {
-                LabeledContent(Strings.settingsSubscription) {
-                    Text(subscriptionText(SubscriptionSummary.of(subscription)))
-                        .multilineTextAlignment(.trailing)
+                LabeledContent(Strings.settingsSubscription, value: PlanTier.of(subscription.tier)?.title ?? "")
+                Text(subscriptionText(SubscriptionSummary.of(subscription)))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("subscriptionStatus")
+                if let quota = subscription.quota {
+                    Text(Strings.subscriptionQuota(quota.used, quota.limit))
+                        .font(.footnote)
+                        .foregroundStyle(quota.reached ? Color.red : Color.secondary)
                 }
-                .accessibilityIdentifier("subscriptionStatus")
+                if PlanTier.canBuyHere(subscription, platform: "apple") {
+                    Button(Strings.planChange) {
+                        let tier = PlanTier.of(subscription.tier)
+                        onUpgrade(tier == nil || tier == .ig ? .channels : tier!)
+                    }
+                    .accessibilityIdentifier("changePlan")
+                }
                 switch subscription.platform {
                 case "apple":
                     Button(Strings.subscriptionManage) {
@@ -330,9 +349,16 @@ private extension SettingsView {
     var channelsSection: some View {
         Section {
             if let channels = me?.channels {
+                let tier = PlanTier.of(me?.subscription.tier) ?? .channels
                 channelRow(Strings.channelInstagram, status: channels.ig, path: ConnectPath.instagram)
-                channelRow(Strings.channelWhatsapp, status: channels.wa, path: ConnectPath.whatsapp)
-                channelRow(Strings.channelFacebook, status: channels.fb, path: ConnectPath.messenger)
+                // Instagram planında WhatsApp ve Messenger kilitli: bağlamak yerine plan yükseltme.
+                if tier.allows("whatsapp") {
+                    channelRow(Strings.channelWhatsapp, status: channels.wa, path: ConnectPath.whatsapp)
+                    channelRow(Strings.channelFacebook, status: channels.fb, path: ConnectPath.messenger)
+                } else {
+                    lockedChannelRow(Strings.channelWhatsapp)
+                    lockedChannelRow(Strings.channelFacebook)
+                }
             }
         } header: {
             Text(Strings.settingsChannels)
@@ -355,6 +381,44 @@ private extension SettingsView {
                     connect(path)
                 }
                 .accessibilityIdentifier("connect\(name)")
+            }
+        }
+    }
+
+    func lockedChannelRow(_ name: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                Text(Strings.channelLocked).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(Strings.channelUpgrade) { onUpgrade(.channels) }
+                .accessibilityIdentifier("upgrade\(name)")
+        }
+    }
+
+    /// Cheto asistanı: açık mı kapalı mı. Açmak için ya Cheto Profesyonel'e geçiliyor (planda yoksa) ya
+    /// da asistan Cheto'nun ayarlarında kuruluyor (tarayıcıda, sunucu yalnızca Profesyonel'e açıyor).
+    @ViewBuilder
+    var assistantSection: some View {
+        if let assistant = me?.assistant {
+            Section {
+                LabeledContent(Strings.assistantTitle, value: assistant.enabled ? Strings.assistantOn : Strings.assistantOff)
+                    .accessibilityIdentifier("assistantStatus")
+                if assistant.included {
+                    if opening == ConnectPath.assistant {
+                        ProgressView()
+                    } else {
+                        Button(assistant.enabled ? Strings.assistantSettings : Strings.assistantSetup) {
+                            connect(ConnectPath.assistant)
+                        }
+                    }
+                } else {
+                    Button(Strings.assistantUpgrade) { onUpgrade(.pro) }
+                        .accessibilityIdentifier("assistantUpgrade")
+                }
+            } footer: {
+                Text(assistant.included ? Strings.assistantHintSetup : Strings.assistantHintLocked)
             }
         }
     }

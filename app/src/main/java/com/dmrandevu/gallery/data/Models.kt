@@ -65,7 +65,9 @@ data class GalleryPage(
     val nextOffset: Int = 0,
     val hasMore: Boolean = false,
     /** Video-carrying conversations this account has in total, not just on this page. */
-    val total: Int = 0
+    val total: Int = 0,
+    /** Instagram planı: bu ayın video hakkı; dolduysa yeni videolar sayfaya konmuyor. */
+    val quota: Quota? = null
 )
 
 @Serializable

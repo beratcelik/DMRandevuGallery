@@ -1,77 +1,148 @@
 import StoreKit
 import SwiftUI
 
-/// Ödeme ekranı: girişli ama aboneliği olmayan (ya da biten) hesap. Android ikizi: `PaywallScreen.kt`.
+/// Ödeme ekranı: girişli ama aboneliği olmayan (ya da biten) hesap. Aynı içerik galeri açıkken plan
+/// değiştirmek için alttan da açılıyor (``UpgradeSheet``). Android ikizi: `PaywallScreen.kt`.
+///
+/// ÜÇ PLAN (``PlanTier``): Instagram, Tüm kanallar, Cheto Profesyonel; her biri aylık ya da yıllık.
+/// Fiyatlar App Store'dan geliyor, yıllığın indirimi ve aylık karşılığı burada hesaplanıyor.
 ///
 /// MAĞAZA KURALLARI: fiyat, dönem, deneme süresi ve otomatik yenileme satın alma düğmesinin yanında
 /// yazılı olmalı; "geri yükle", kullanım koşulları ve gizlilik politikası buradan açılabilmeli.
-/// Deneme yazısı ancak kişi tanıtım teklifine uygunsa çıkıyor (``StoreBilling/loadOffer()``).
+/// Deneme yazısı ancak kişi tanıtım teklifine uygunsa çıkıyor (``StoreBilling/loadOffers()``).
 ///
-/// Abonelik Instagram hesabına bağlı ve sunucuda doğrulanıyor: Android'de alınmışsa bu ekran hiç
-/// görünmüyor. Çıkış buradan da yapılabiliyor; yanlış hesapla girildiyse ödeme yapmadan dönülebilmeli.
+/// Abonelik Instagram hesabına bağlı ve sunucuda doğrulanıyor: Android'de alınmışsa ya da web'deki
+/// Cheto üyeliğinden geliyorsa burada ikinci bir abonelik satılmıyor (``PlanTier/canBuyHere(_:platform:)``).
 struct PaywallView: View {
 
     let account: AccountSession
     let me: Me
 
-    @Environment(\.purchase) private var purchase
-    @State private var offers: [StoreBilling.Offer] = []
-    @State private var selectedID: String?
-    @State private var loading = true
     @State private var toast: String?
-
-    /// Sunucunun "biten" saydığı durumlar: daha önce abone olmuş, şimdi değil.
-    private static let lapsed: Set<String> = ["expired", "canceled", "revoked", "on_hold", "paused"]
 
     var body: some View {
         ZStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    Text(Strings.paywallTitle)
-                        .font(.title.weight(.semibold))
+            PaywallContent(account: account, me: me, initialTier: .channels, fullScreen: true, toast: $toast)
+            ToastView(message: $toast)
+        }
+    }
+}
+
+/// Galeri açıkken plan seçimi: Ayarlar'dan, kilitli bir kanaldan, dolan video hakkından ya da
+/// asistandan açılıyor ve `initialTier` seçili geliyor. Plan değişince kendiliğinden kapanıyor.
+struct UpgradeSheet: View {
+
+    let account: AccountSession
+    let initialTier: PlanTier
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var toast: String?
+    @State private var openedWith: String?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let me = account.me {
+                    PaywallContent(account: account, me: me, initialTier: initialTier, fullScreen: false, toast: $toast)
+                }
+                ToastView(message: $toast)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(Strings.cancel) { dismiss() }
+                }
+            }
+        }
+        .onAppear { openedWith = account.me?.subscription.tier }
+        .onChange(of: account.me?.subscription.tier) { _, tier in
+            if tier != openedWith { dismiss() }
+        }
+    }
+}
+
+private struct PaywallContent: View {
+
+    let account: AccountSession
+    let me: Me
+    let initialTier: PlanTier
+    let fullScreen: Bool
+    @Binding var toast: String?
+
+    @Environment(\.purchase) private var purchase
+    @State private var offers: [StoreBilling.Offer] = []
+    @State private var loading = true
+    @State private var yearly = false
+    @State private var selectedTier: PlanTier?
+
+    /// Sunucunun "biten" saydığı durumlar: daha önce abone olmuş, şimdi değil.
+    private static let lapsed: Set<String> = ["expired", "canceled", "revoked", "on_hold", "paused"]
+    private static let accent = Color(red: 0x7C / 255, green: 0x8C / 255, blue: 1)
+
+    private var current: PlanTier? { me.subscription.entitled ? PlanTier.of(me.subscription.tier) : nil }
+    private var canBuy: Bool { PlanTier.canBuyHere(me.subscription, platform: "apple") }
+    private var tiers: [PlanTier] { PlanTier.allCases.filter { tier in offers.contains { $0.tier == tier } } }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Text(fullScreen ? Strings.paywallTitle : Strings.planChooseTitle)
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.top, fullScreen ? 40 : 8)
+                if let handle = me.account.igUsername {
+                    Text(Strings.paywallSignedInAs(handle))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .padding(.top, 6)
+                }
+                if fullScreen && Self.lapsed.contains(me.subscription.status) {
+                    Text(Strings.paywallLapsed)
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.white)
-                        .padding(.top, 48)
-                    if let handle = me.account.igUsername {
-                        Text(Strings.paywallSignedInAs(handle))
-                            .foregroundStyle(.white.opacity(0.6))
-                            .padding(.top, 6)
-                    }
-                    if Self.lapsed.contains(me.subscription.status) {
-                        Text(Strings.paywallLapsed)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.red)
-                            .padding(.top, 12)
-                    }
+                        .foregroundStyle(.red)
+                        .padding(.top, 12)
+                }
+                if !canBuy {
+                    Text(me.subscription.source == "web" ? Strings.planFromWeb
+                         : me.subscription.source == "managed" ? Strings.planManaged
+                         : Strings.planOtherStoreGoogle)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.top, 20)
+                }
 
-                    VStack(alignment: .leading, spacing: 14) {
-                        feature(Strings.paywallFeatureChannels)
-                        feature(Strings.paywallFeatureFilters)
-                        feature(Strings.paywallFeatureShare)
-                    }
-                    .padding(.top, 28)
+                Picker("", selection: $yearly) {
+                    Text(Strings.planMonthly).tag(false)
+                    Text(Strings.planYearly).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.top, 20)
+                .accessibilityIdentifier("planPeriod")
 
-                    offerSection.padding(.top, 36)
+                offerSection.padding(.top, 16)
 
+                if canBuy {
                     Button(Strings.paywallRestore) {
                         Task { await account.restore() }
                     }
                     .disabled(account.verifying)
                     .padding(.top, 12)
                     .accessibilityIdentifier("paywallRestore")
+                }
 
-                    Text(Strings.paywallRenewalNotice)
-                        .font(.caption)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.white.opacity(0.5))
-                        .padding(.top, 16)
-                    HStack(spacing: 20) {
-                        Link(Strings.termsOfUse, destination: LegalLinks.terms)
-                        Link(Strings.settingsPrivacy, destination: LegalLinks.privacy)
-                    }
-                    .font(.footnote)
-                    .padding(.top, 8)
+                Text(Strings.paywallRenewalNotice)
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.top, 16)
+                HStack(spacing: 20) {
+                    Link(Strings.termsOfUse, destination: LegalLinks.terms)
+                    Link(Strings.settingsPrivacy, destination: LegalLinks.privacy)
+                }
+                .font(.footnote)
+                .padding(.top, 8)
 
+                if fullScreen {
                     Button(Strings.paywallSwitchAccount) {
                         Task { await account.logout() }
                     }
@@ -79,12 +150,11 @@ struct PaywallView: View {
                     .padding(.top, 12)
                     .accessibilityIdentifier("paywallSwitchAccount")
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
             }
-            ToastView(message: $toast)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
         }
-        .task { await loadOffer() }
+        .task { await loadOffers() }
         .onChange(of: account.notice) { _, notice in
             guard let notice else { return }
             toast = notice
@@ -99,88 +169,96 @@ struct PaywallView: View {
                 ProgressView().tint(.white)
                 Text(Strings.paywallLoading).foregroundStyle(.white.opacity(0.6))
             }
-        } else if let offer = selected {
-            VStack(spacing: 14) {
-                VStack(spacing: 10) {
-                    ForEach(offers) { plan in
-                        planCard(plan, selected: plan.id == offer.id)
+            .padding(.top, 20)
+        } else if let chosen = offer(for: selectedTier ?? initialTier) ?? offers.first {
+            VStack(spacing: 10) {
+                ForEach(tiers) { tier in
+                    if let plan = offer(for: tier) {
+                        tierCard(plan, selected: tier == chosen.tier)
                     }
                 }
-                Text(priceText(offer))
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white)
-                    .padding(.top, 6)
-                Button {
-                    Task {
-                        guard let result = try? await purchase(
-                            offer.product,
-                            options: StoreBilling.options(accountTag: me.subscription.accountTag)
-                        ) else {
-                            toast = Strings.paywallFailed
-                            return
+                if canBuy {
+                    Text(priceText(chosen))
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .padding(.top, 8)
+                    Button {
+                        Task {
+                            guard let result = try? await purchase(
+                                chosen.product,
+                                options: StoreBilling.options(accountTag: me.subscription.accountTag)
+                            ) else {
+                                toast = Strings.paywallFailed
+                                return
+                            }
+                            await account.purchased(result)
                         }
-                        await account.purchased(result)
+                    } label: {
+                        HStack {
+                            if account.verifying { ProgressView().tint(.black).padding(.trailing, 8) }
+                            Text(buttonTitle(chosen)).font(.headline)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
                     }
-                } label: {
-                    HStack {
-                        if account.verifying { ProgressView().tint(.black).padding(.trailing, 8) }
-                        Text(offer.trial != nil ? Strings.paywallStartTrial : Strings.paywallSubscribe)
-                            .font(.headline)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
+                    .foregroundStyle(.black)
+                    .background(.white, in: .rect(cornerRadius: 14))
+                    .disabled(account.verifying)
+                    .accessibilityIdentifier("paywallSubscribe")
                 }
-                .foregroundStyle(.black)
-                .background(.white, in: .rect(cornerRadius: 14))
-                .disabled(account.verifying)
-                .accessibilityIdentifier("paywallSubscribe")
             }
         } else {
             VStack(spacing: 8) {
                 Text(Strings.paywallUnavailable)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white.opacity(0.8))
-                Button(Strings.retry) { Task { await loadOffer() } }
+                Button(Strings.retry) { Task { await loadOffers() } }
             }
+            .padding(.top, 20)
         }
     }
 
-    private var selected: StoreBilling.Offer? {
-        offers.first { $0.id == selectedID } ?? offers.first
+    private func offer(for tier: PlanTier) -> StoreBilling.Offer? {
+        offers.first { $0.tier == tier && $0.isYearly == yearly }
+            ?? offers.first { $0.tier == tier }
     }
 
-    private func loadOffer() async {
+    private func buttonTitle(_ offer: StoreBilling.Offer) -> String {
+        if me.subscription.entitled && me.subscription.source == "store" { return Strings.planChange }
+        return offer.trial != nil ? Strings.paywallStartTrial : Strings.paywallSubscribe
+    }
+
+    private func loadOffers() async {
         loading = true
         offers = await account.billing.loadOffers()
-        if selectedID == nil { selectedID = offers.first?.id }
+        if selectedTier == nil { selectedTier = initialTier }
         loading = false
     }
 
-    /// Bir plan seçeneği: adı, fiyatı, yıllıkta indirim ve aylık karşılığı. Seçilen çerçeveli.
-    private func planCard(_ plan: StoreBilling.Offer, selected: Bool) -> some View {
-        let accent = Color(red: 0x7C / 255, green: 0x8C / 255, blue: 1)
-        let monthly = offers.first { !$0.isYearly }
+    /// Bir planın adı, neleri açtığı ve seçili dönemdeki fiyatı. Seçilen çerçeveli.
+    private func tierCard(_ plan: StoreBilling.Offer, selected: Bool) -> some View {
+        let monthly = offers.first { $0.tier == plan.tier && !$0.isYearly }
         let savings = plan.isYearly ? monthly.flatMap {
             SubscriptionPlans.savingsPercent(monthly: $0.product.price, yearly: plan.product.price)
         } : nil
         return Button {
-            selectedID = plan.id
+            selectedTier = plan.tier
         } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(plan.isYearly ? Strings.planYearly : Strings.planMonthly)
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                        if let savings {
-                            Text(Strings.planSavings(savings))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.black)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(accent, in: .rect(cornerRadius: 6))
-                        }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(plan.tier.title).font(.headline).foregroundStyle(.white)
+                    Spacer()
+                    Text(Strings.paywallPrice(plan.price, plan.period.map(periodUnit) ?? Strings.periodMonth))
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                }
+                HStack(spacing: 8) {
+                    if plan.tier == current {
+                        badge(Strings.planCurrent, color: .white)
+                    }
+                    if let savings {
+                        badge(Strings.planSavings(savings), color: Self.accent)
                     }
                     if plan.isYearly {
                         Text(Strings.planPerMonth(
@@ -190,29 +268,39 @@ struct PaywallView: View {
                         .foregroundStyle(.white.opacity(0.6))
                     }
                 }
-                Spacer()
-                Text(Strings.paywallPrice(plan.price, plan.period.map(periodUnit) ?? Strings.periodMonth))
-                    .foregroundStyle(.white)
+                ForEach(plan.tier.features, id: \.self) { feature in
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Self.accent)
+                        Text(feature)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.85))
+                            .multilineTextAlignment(.leading)
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(
                 RoundedRectangle(cornerRadius: 14)
-                    .stroke(selected ? accent : .white.opacity(0.25), lineWidth: selected ? 2 : 1)
+                    .stroke(selected ? Self.accent : .white.opacity(0.25), lineWidth: selected ? 2 : 1)
             )
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(plan.isYearly ? "planYearly" : "planMonthly")
+        .accessibilityIdentifier("plan_\(plan.tier.rawValue)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func feature(_ text: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Color(red: 0x7C / 255, green: 0x8C / 255, blue: 1))
-            Text(text).foregroundStyle(.white)
-        }
+    private func badge(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color, in: .rect(cornerRadius: 6))
     }
 
     private func priceText(_ offer: StoreBilling.Offer) -> String {
@@ -240,6 +328,25 @@ struct PaywallView: View {
         case .month: Strings.periodMonth
         case .year: Strings.periodYear
         @unknown default: Strings.periodMonth
+        }
+    }
+}
+
+extension PlanTier {
+    /// Planın adı (Ayarlar da kullanıyor).
+    var title: String {
+        switch self {
+        case .ig: Strings.planNameIg
+        case .channels: Strings.planNameChannels
+        case .pro: Strings.planNamePro
+        }
+    }
+
+    fileprivate var features: [String] {
+        switch self {
+        case .ig: [Strings.planIgF1, Strings.planIgF2, Strings.planCommonFilters]
+        case .channels: [Strings.planChannelsF1, Strings.planChannelsF2, Strings.planCommonFilters]
+        case .pro: [Strings.planProF1, Strings.planProF2, Strings.planProF3]
         }
     }
 }

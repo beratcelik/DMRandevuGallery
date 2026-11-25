@@ -45,10 +45,14 @@ the auto-renewable subscription below.
 
 ## In-app purchase: the monthly subscription
 
-- *Subscriptions* → group `Cheto Gallery` → **`ai.cheto.gallery.monthly`** (1 month, ₺1.999,99)
-  and **`ai.cheto.gallery.yearly`** (1 year, about 10% below twelve months; pick the nearest Apple
-  price point, ₺21.600 itself is probably not one), each with an introductory offer **Free trial,
-  1 week**. Both ids are already in the server's `GALLERY_PRODUCT_IDS`. A later price rise above
+- *Subscriptions* → group `Cheto Gallery`, six products with an introductory offer **Free trial,
+  1 week** each, levels from the top: pro, all, ig.
+  - `ai.cheto.gallery.pro.monthly` ₺2.499,99 · `ai.cheto.gallery.pro.yearly` ₺24.999,99 (Cheto Profesyonel)
+  - `ai.cheto.gallery.all.monthly` ₺999,99 · `ai.cheto.gallery.all.yearly` ₺9.999,99 (Tüm kanallar)
+  - `ai.cheto.gallery.ig.monthly` ₺599,99 · `ai.cheto.gallery.ig.yearly` ₺5.999,99 (Instagram, 100 videos a month)
+  All ids are already in the server's productTiers. The pro plan's description must say it is the
+  Cheto Profesyonel membership (the assistant answers DMs) and that the assistant is set up in the
+  Cheto portal; the app shows its on/off state in Ayarlar. A later price rise above
   ₺300 a month (₺3.000 a year) needs existing subscribers' consent, so raise in small steps.
 - *Users and Access → Integrations → In-App Purchase*: make a key; its key id, the issuer id and the
   `.p8` contents go into the server's `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID` and
