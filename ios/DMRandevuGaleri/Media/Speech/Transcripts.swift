@@ -1,18 +1,18 @@
 import AVFoundation
 import Foundation
 
-/// Altyazının istendiği dışa aktarmada konuşmanın nereden geleceği; ``VideoExporter`` bunu soruyor.
+/// Dışa aktarmada konuşmanın nereden geleceği; ``VideoExporter`` bunu altyazı da, küfür filtresi de
+/// için soruyor.
 ///
-/// Protokol, çünkü dışa aktarma testleri sunucuya gitmeden altyazının videoya basıldığını
-/// sınayabilmeli. Android ikizi `Transcripts.kt`.
+/// Protokol, çünkü dışa aktarma testleri sunucuya gitmeden altyazının basıldığını ve küfrün
+/// biplendiğini sınayabilmeli. Android ikizi `Transcripts.kt`.
 protocol Transcriber: Sendable {
     /// `input` dışa aktarılan videonun kendisi. Konuşma yoksa boş; alınamazsa fırlatır.
-    func transcribe(input: URL, request: SubtitleRequest) async throws -> [TimedWord]
+    func transcribe(input: URL, source: SpeechSource) async throws -> [TimedWord]
 }
 
-/// Bir videonun altyazısı: hangi biçimde, hangi videonun, hangi hesabın.
-struct SubtitleRequest: Equatable, Sendable {
-    var style: SubtitleStyle
+/// Konuşması istenen video: hangi videonun, hangi hesabın.
+struct SpeechSource: Equatable, Sendable {
     /// Videonun ham adresi; konuşma bununla önbellekte bulunuyor.
     var mediaURL: String
     /// Sunucu yalnızca oturumun kendi hesabına ait videoyu yazıya döküyor.
@@ -22,7 +22,7 @@ struct SubtitleRequest: Equatable, Sendable {
 /// Videoların konuşması, sunucudan alınmış ve videonun adresine göre saklanmış.
 ///
 /// NEDEN TEK YERDE: aynı video hem oynatılırken (altyazı ekranda görünsün diye) hem dışa aktarılırken
-/// yazıya dökülmeli. İkisi de buradan istiyor: oynatırken başlamış bir istek dışa aktarmada
+/// (altyazı basılsın, küfür biplensin diye) yazıya dökülmeli. İkisi de buradan istiyor: oynatırken başlamış bir istek dışa aktarmada
 /// bekleniyor, bitmiş olanın sonucu hemen geliyor — operatör ikinci kez beklemiyor, sunucu ikinci kez
 /// ödemiyor. Başarısız olan saklanmıyor; bir sonraki istek yeniden deniyor.
 ///
@@ -41,8 +41,8 @@ actor Transcripts: Transcriber {
         self.session = session
     }
 
-    func transcribe(input: URL, request: SubtitleRequest) async throws -> [TimedWord] {
-        try await words(mediaURL: request.mediaURL, salonId: request.salonId, video: input)
+    func transcribe(input: URL, source: SpeechSource) async throws -> [TimedWord] {
+        try await words(mediaURL: source.mediaURL, salonId: source.salonId, video: input)
     }
 
     /// `mediaURL`'deki videonun konuşması. `video` elde varsa (dışa aktarma) o kullanılıyor, yoksa

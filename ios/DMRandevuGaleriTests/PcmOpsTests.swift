@@ -6,16 +6,6 @@ final class PcmOpsTests: XCTestCase {
 
     private let rate = 44_100
 
-    func testDownmixAveragesTheChannels() {
-        let stereo: [Int16] = [100, 300, -200, 0, 1000, 2000]
-        XCTAssertEqual(PcmOps.downmixToMono(stereo, channelCount: 2), [200, -100, 1500])
-    }
-
-    func testDownmixLeavesMonoAlone() {
-        let mono: [Int16] = [1, 2, 3]
-        XCTAssertEqual(PcmOps.downmixToMono(mono, channelCount: 1), mono)
-    }
-
     func testDeinterleaveAndInterleaveRoundTrip() {
         let stereo: [Int16] = [1000, -1000, 2000, -2000, 3000, -3000]
         let channels = PcmOps.deinterleave(stereo, channelCount: 2)
@@ -130,46 +120,4 @@ final class PcmOpsTests: XCTestCase {
         XCTAssertEqual(try PcmOps.resample(source, channelCount: 1, from: rate, to: rate), source)
     }
 
-    /// The tempo change is what makes the recognizer hear swearing it otherwise writes around, so
-    /// it has to actually stretch the audio — and leave the pitch where it was.
-    func testSlowingDownStretchesTimeButNotPitch() throws {
-        let seconds = 2.0
-        let hz = 440.0
-        let source = (0..<Int(Double(rate) * seconds)).map { i in
-            Int16(sin(2 * Double.pi * hz * Double(i) / Double(rate)) * 8000)
-        }
-        let out = try PcmOps.changeTempo(source, sampleRate: rate, speed: 0.75)
-
-        // A third longer, give or take the engine's tail.
-        XCTAssertEqual(
-            Double(out.count), Double(source.count) / 0.75, accuracy: Double(rate) * 0.3
-        )
-
-        // Same note: zero crossings per second are unchanged.
-        let from = out.count / 4
-        let to = out.count * 3 / 4
-        var crossings = 0
-        for i in (from + 1)..<to where out[i - 1] < 0 && out[i] >= 0 { crossings += 1 }
-        let measured = Double(crossings) / (Double(to - from) / Double(rate))
-        XCTAssertEqual(measured, hz, accuracy: 25)
-    }
-
-    func testTempoOfOneIsAPassthrough() throws {
-        let source: [Int16] = [5, -6, 7, -8]
-        XCTAssertEqual(try PcmOps.changeTempo(source, sampleRate: rate, speed: 1), source)
-    }
-
-    func testTheRecognitionFeedIsMonoAtSixteenKilohertz() throws {
-        let seconds = 1.0
-        let frames = Int(Double(rate) * seconds)
-        var stereo = [Int16](repeating: 0, count: frames * 2)
-        for i in 0..<frames {
-            let v = Int16(sin(2 * Double.pi * 300 * Double(i) / Double(rate)) * 6000)
-            stereo[i * 2] = v
-            stereo[i * 2 + 1] = v
-        }
-        let out = try PcmOps.forRecognition(stereo, channelCount: 2, sampleRate: rate)
-        XCTAssertEqual(Double(out.count), 16_000 * seconds, accuracy: 16_000 * 0.05)
-        XCTAssertTrue(out.contains { abs($0) > 0.05 }, "the signal survived the conversion")
-    }
 }

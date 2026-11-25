@@ -15,7 +15,7 @@ final class VideoExportTests: XCTestCase {
 
     private let exporter = VideoExporter(
         // These exercise the picture, not the audio; the censor is never switched on.
-        audioCensor: AudioCensor(models: CensorModels())
+        audioCensor: AudioCensor()
     )
 
     private lazy var sample: URL? = {
@@ -148,7 +148,7 @@ final class VideoExportTests: XCTestCase {
     /// İlk üç saniye boyunca konuşulan altı kelime; sunucunun yerine. Sınanan şey altyazının çizilip
     /// doğru yere basılması. Android ikizi `SubtitleExportTest`.
     private struct FakeTranscriber: Transcriber {
-        func transcribe(input: URL, request: SubtitleRequest) async throws -> [TimedWord] {
+        func transcribe(input: URL, source: SpeechSource) async throws -> [TimedWord] {
             "bugün trafikte kırmızı ışıkta geçen bir araç".split(separator: " ").enumerated().map { i, word in
                 TimedWord(text: String(word), startUs: Int64(i) * 450_000, endUs: Int64(i) * 450_000 + 400_000)
             }
@@ -175,11 +175,11 @@ final class VideoExportTests: XCTestCase {
     private func exportAndGrab(_ style: SubtitleStyle, name: String) async throws -> (CGImage, CGImage) {
         let input = try sampleVideo()
         let output = try scratch(name)
-        let exporter = VideoExporter(audioCensor: AudioCensor(models: CensorModels()), transcriber: FakeTranscriber())
+        let exporter = VideoExporter(audioCensor: AudioCensor(), transcriber: FakeTranscriber())
         let result = try await exporter.export(
             input: input,
             output: output,
-            options: ExportOptions(subtitles: SubtitleRequest(style: style, mediaURL: "test://clip", salonId: "test"))
+            options: ExportOptions(subtitles: style, speech: SpeechSource(mediaURL: "test://clip", salonId: "test"))
         ) { _ in }
         guard case .exported(let url, _, _) = result else {
             XCTFail("Subtitles have to re-encode")

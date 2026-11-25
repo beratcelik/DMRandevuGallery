@@ -796,10 +796,11 @@ final class GalleryViewModel {
             blurPlates: blurPlates,
             fastPlates: fastPlates,
             watermark: activeWatermark(),
-            subtitles: settings.activeSubtitles().flatMap { style in
-                let conversation = conversationKey.flatMap { key in items.first { $0.key == key } }
-                guard let conversation, conversation.urls.indices.contains(mediaIndex) else { return nil }
-                return SubtitleRequest(style: style, mediaURL: conversation.urls[mediaIndex], salonId: conversation.salonId)
+            subtitles: settings.activeSubtitles(),
+            speech: conversationKey.flatMap { key in items.first { $0.key == key } }.flatMap { conversation in
+                conversation.urls.indices.contains(mediaIndex)
+                    ? SpeechSource(mediaURL: conversation.urls[mediaIndex], salonId: conversation.salonId)
+                    : nil
             },
             censorAudio: censorAudio,
             censorInsults: settings.censorInsults,

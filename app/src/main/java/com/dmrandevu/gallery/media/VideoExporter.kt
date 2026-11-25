@@ -29,9 +29,9 @@ import com.dmrandevu.gallery.media.censor.CensorPlan
 import com.dmrandevu.gallery.media.censor.CensorWindow
 import com.dmrandevu.gallery.media.censor.PatchingAudioProcessor
 import com.dmrandevu.gallery.media.censor.ProfanityLexicon
+import com.dmrandevu.gallery.media.speech.Transcriber
 import com.dmrandevu.gallery.media.subtitle.SubtitleCues
 import com.dmrandevu.gallery.media.subtitle.SubtitleOverlay
-import com.dmrandevu.gallery.media.subtitle.Transcriber
 import com.dmrandevu.gallery.media.watermark.WatermarkOverlay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +56,7 @@ import kotlin.coroutines.resumeWithException
 class VideoExporter(
     private val context: Context,
     private val audioCensor: AudioCensor,
-    /** Altyazının konuşmasını veriyor; uygulamada sunucudan (bkz. Transcripts). */
+    /** Videonun konuşmasını veriyor (altyazı ve küfür filtresi); uygulamada sunucudan (bkz. Transcripts). */
     private val transcriber: Transcriber = Transcriber.NONE
 ) {
 
@@ -102,21 +102,21 @@ class VideoExporter(
             }
         }
 
-        // Altyazının konuşması sunucudan geliyor (bkz. Transcripts); oynatırken zaten alınmışsa
-        // bekleme yok, ama çubukta yine kendi payı var.
-        val transcribes = options.subtitles != null
+        // Konuşma bir kez alınıyor ve hem küfür filtresi hem altyazı onu kullanıyor. Sunucudan geliyor
+        // (bkz. Transcripts); oynatırken zaten alınmışsa bekleme yok, ama çubukta yine kendi payı var.
+        val listens = options.subtitles != null || (options.censorAudio && !options.censorByHand)
 
         // The analysis passes share the run-up to the encode. One alone takes the whole of it, so
         // switching the others off leaves the old numbers alone.
-        val stages = listOf(finders.isNotEmpty(), options.censorAudio, transcribes).count { it }
+        val stages = listOf(finders.isNotEmpty(), listens, options.censorAudio).count { it }
         val share = when (stages) {
             0, 1 -> SCAN_SHARE
             2 -> SPLIT_SHARE
             else -> THREE_WAY_SHARE
         }
         val scanShare = if (finders.isEmpty()) 0 else share
-        val censorFloor = if (options.censorAudio) scanShare + share else scanShare
-        val subtitleFloor = if (transcribes) censorFloor + share else censorFloor
+        val speechFloor = if (listens) scanShare + share else scanShare
+        val censorFloor = if (options.censorAudio) speechFloor + share else speechFloor
 
         val blurred = if (finders.isEmpty()) {
             null
@@ -128,6 +128,18 @@ class VideoExporter(
             }
         }
 
+        val words = if (!listens) {
+            null
+        } else {
+            wrapFailures("Transcribing the speech failed") {
+                // Konuşmanın nereden geleceği bilinmiyorsa durmak gerekiyor: sessizce altyazısız ya da
+                // biplenmemiş bir video vermek, bu seçeneklerin önlemek için var olduğu şey.
+                val source = options.speech
+                    ?: throw ExportFailedException("Subtitles or the censor were asked for without the video's source")
+                transcriber.transcribe(input, source).also { onProgress(speechFloor) }
+            }
+        }
+
         val plan = if (!options.censorAudio) {
             null
         } else {
@@ -136,28 +148,28 @@ class VideoExporter(
                     input,
                     tiersFor(options),
                     options.manualWindows,
-                    byHand = options.censorByHand
+                    byHand = options.censorByHand,
+                    words = words
                 ) { percent ->
-                    onProgress(scanShare + percent * (censorFloor - scanShare) / 100)
+                    onProgress(speechFloor + percent * (censorFloor - speechFloor) / 100)
                 }
             }
         }
 
-        val cues = options.subtitles?.let { request ->
-            wrapFailures("Transcribing the speech failed") {
-                val words = transcriber.transcribe(input, request)
-                onProgress(subtitleFloor)
+        val cues = options.subtitles?.let { style ->
+            wrapFailures("Building the subtitles failed") {
+                val heard = requireNotNull(words)
                 // Biplenen her kelime altyazıda da yıldızlı; filtre kapalıysa hiçbiri.
                 val masked = if (plan == null) {
                     emptySet()
                 } else {
                     SubtitleCues.maskedIndices(
-                        words,
+                        heard,
                         plan.windows,
-                        ProfanityLexicon().hits(words.map { it.text }, tiersFor(options))
+                        ProfanityLexicon().hits(heard.map { it.text }, tiersFor(options))
                     )
                 }
-                SubtitleCues.build(words, request.style, masked)
+                SubtitleCues.build(heard, style, masked)
             }
         }
 
@@ -168,7 +180,7 @@ class VideoExporter(
             // Konuşma duyulmadıysa altyazı yok; videonun geri kalanı yine de işleniyor.
             val overlays = buildList<TextureOverlay> {
                 if (options.subtitles != null && !cues.isNullOrEmpty()) {
-                    add(SubtitleOverlay(cues, options.subtitles.style))
+                    add(SubtitleOverlay(cues, options.subtitles))
                 }
                 // Filigran en üstte: bir altyazı onu örtmesin.
                 options.watermark?.let { add(WatermarkOverlay(it)) }
@@ -182,7 +194,7 @@ class VideoExporter(
         if (effects.isEmpty() && processors.isEmpty()) return Result.NothingToDo
 
         wrapFailures("Export failed") {
-            runExport(input, output, effects, processors, subtitleFloor, onProgress)
+            runExport(input, output, effects, processors, censorFloor, onProgress)
         }
         // Raised here rather than mid-stream: media3 swallows what a processor throws while the
         // encode is running, and a mis-timed beep must fail the export, not ship.
@@ -207,13 +219,6 @@ class VideoExporter(
     } catch (e: Exception) {
         throw ExportFailedException(message, e)
     }
-
-    /**
-     * Whether this failure is the recognizer hearing swearing it could not place, rather than
-     * anything being broken. The two need different words in front of the operator.
-     */
-    fun isUnplacedProfanity(failure: ExportFailedException): Boolean =
-        (failure.cause as? AudioCensor.CensorFailedException)?.heardButUnplaced == true
 
     /**
      * Runs the Transformer export. Every touch of it — construction, start, progress, cancel —
@@ -307,7 +312,7 @@ class VideoExporter(
         /** What each gets when the picture and the audio are both being analysed. */
         const val SPLIT_SHARE = 20
 
-        /** Görüntü taraması, küfür ve altyazı üçü birden. */
+        /** Görüntü taraması, konuşma ve küfür üçü birden. */
         const val THREE_WAY_SHARE = 15
         const val PROGRESS_POLL_MS = 500L
     }

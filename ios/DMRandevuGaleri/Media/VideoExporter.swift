@@ -13,8 +13,8 @@ final class VideoExporter {
     /// Finds the swearing and renders the audio that replaces it.
     let audioCensor: AudioCensor
 
-    /// Altyazının konuşmasını veriyor; uygulamada sunucudan (bkz. ``Transcripts``). Altyazı hiç
-    /// istenmeyecek bir dışa aktarıcıda (testler) nil.
+    /// Videonun konuşmasını veriyor (altyazı ve küfür filtresi); uygulamada sunucudan (bkz.
+    /// ``Transcripts``). Konuşmayı hiç dinlemeyecek bir dışa aktarıcıda (testler) nil.
     let transcriber: Transcriber?
 
     init(audioCensor: AudioCensor, transcriber: Transcriber? = nil) {
@@ -71,18 +71,21 @@ final class VideoExporter {
             finders.append(plates)
         }
 
+        // Konuşma bir kez alınıyor ve hem küfür filtresi hem altyazı onu kullanıyor. Sunucudan geliyor
+        // (bkz. Transcripts); oynatırken zaten alınmışsa bekleme yok, ama çubukta yine kendi payı var.
+        let listens = options.subtitles != nil || (options.censorAudio && !options.censorByHand)
+
         // The analysis passes share the run-up to the encode. One alone takes the whole of it, so
-        // switching the others off leaves the old numbers alone. Altyazının konuşması sunucudan
-        // geliyor; oynatırken alınmışsa bekleme yok, ama çubukta yine kendi payı var.
-        let stages = [!finders.isEmpty, options.censorAudio, options.subtitles != nil].filter { $0 }.count
+        // switching the others off leaves the old numbers alone.
+        let stages = [!finders.isEmpty, listens, options.censorAudio].filter { $0 }.count
         let share = switch stages {
         case 0, 1: Self.scanShare
         case 2: Self.splitShare
         default: Self.threeWayShare
         }
         let scanShare = finders.isEmpty ? 0 : share
-        let censorFloor = options.censorAudio ? scanShare + share : scanShare
-        let subtitleFloor = options.subtitles != nil ? censorFloor + share : censorFloor
+        let speechFloor = listens ? scanShare + share : scanShare
+        let censorFloor = options.censorAudio ? speechFloor + share : speechFloor
 
         var blurred: BlurTimeline?
         if !finders.isEmpty {
@@ -93,44 +96,54 @@ final class VideoExporter {
             }
         }
 
+        var tiers: Set<ProfanityLexicon.Tier> = [.profanity]
+        if options.censorInsults { tiers.insert(.insult) }
+
+        var words: [TimedWord]?
+        if listens {
+            words = try await wrapping("Transcribing the speech failed") {
+                // Konuşmanın nereden geleceği bilinmiyorsa durmak gerekiyor: sessizce altyazısız ya da
+                // biplenmemiş bir video vermek, bu seçeneklerin önlemek için var olduğu şey.
+                guard let transcriber, let source = options.speech else {
+                    throw ExportFailedError(
+                        message: "Subtitles or the censor were asked for without the video's source",
+                        underlying: nil
+                    )
+                }
+                let heard = try await transcriber.transcribe(input: input, source: source)
+                onProgress(speechFloor)
+                return heard
+            }
+        }
+
         var plan: CensorPlan?
         if options.censorAudio {
-            var tiers: Set<ProfanityLexicon.Tier> = [.profanity]
-            if options.censorInsults { tiers.insert(.insult) }
             plan = try await wrapping("Censoring the audio failed") {
                 try await audioCensor.analyze(
                     input: input,
                     tiers: tiers,
                     manual: options.manualWindows,
-                    byHand: options.censorByHand
+                    byHand: options.censorByHand,
+                    words: words
                 ) { percent in
-                    onProgress(scanShare + percent * (censorFloor - scanShare) / 100)
+                    onProgress(speechFloor + percent * (censorFloor - speechFloor) / 100)
                 }
             }
         }
 
         var subtitles: SubtitleOverlay?
-        if let request = options.subtitles {
-            var tiers: Set<ProfanityLexicon.Tier> = [.profanity]
-            if options.censorInsults { tiers.insert(.insult) }
-            let cues = try await wrapping("Transcribing the speech failed") {
-                guard let transcriber else {
-                    throw ExportFailedError(message: "This exporter has no transcriber", underlying: nil)
-                }
-                let words = try await transcriber.transcribe(input: input, request: request)
-                onProgress(subtitleFloor)
-                // Biplenen her kelime altyazıda da yıldızlı; filtre kapalıysa hiçbiri.
-                let masked: Set<Int> = plan.map { plan in
-                    SubtitleCues.maskedIndices(
-                        words,
-                        beeped: plan.windows,
-                        flagged: ProfanityLexicon().hits(words.map(\.text), tiers: tiers)
-                    )
-                } ?? []
-                return SubtitleCues.build(words, style: request.style, masked: masked)
-            }
+        if let style = options.subtitles, let heard = words {
+            // Biplenen her kelime altyazıda da yıldızlı; filtre kapalıysa hiçbiri.
+            let masked: Set<Int> = plan.map { plan in
+                SubtitleCues.maskedIndices(
+                    heard,
+                    beeped: plan.windows,
+                    flagged: audioCensor.lexicon.hits(heard.map(\.text), tiers: tiers)
+                )
+            } ?? []
+            let cues = SubtitleCues.build(heard, style: style, masked: masked)
             // Konuşma duyulmadıysa altyazı yok; videonun geri kalanı yine de işleniyor.
-            if !cues.isEmpty { subtitles = SubtitleOverlay(cues: cues, style: request.style) }
+            if !cues.isEmpty { subtitles = SubtitleOverlay(cues: cues, style: style) }
         }
 
         // An empty timeline means nothing to cover; running the pass anyway would re-encode the
@@ -171,7 +184,7 @@ final class VideoExporter {
                 asset: asset,
                 composition: composition,
                 to: output,
-                floor: subtitleFloor,
+                floor: censorFloor,
                 onProgress: onProgress
             )
         }
@@ -271,7 +284,7 @@ final class VideoExporter {
     /// What each analysis pass gets when the picture and the audio are both being looked at.
     private static let splitShare = 20
 
-    /// Görüntü taraması, küfür ve altyazı üçü birden.
+    /// Görüntü taraması, konuşma ve küfür üçü birden.
     private static let threeWayShare = 15
     private static let progressInterval: TimeInterval = 0.5
 }

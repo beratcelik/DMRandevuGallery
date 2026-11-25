@@ -35,24 +35,12 @@ object CensorWindows {
             .filter { it in words.indices }
             .map { index ->
                 val word = words[index]
-                // Runs past where the word reportedly ends, by however much is still unaccounted
-                // for after calibration.
-                //
-                // The recognizer's timings run early on this phone. Measured against the same
-                // clip cut by hand: it places "Amına koydu mu" at 30.00-30.97 s where the words
-                // really are at 30.68-31.78 s, an error of 680 to 810 ms that grows slowly
-                // across the phrase. Ending the beep where the word reportedly ends stops in the
-                // middle of the swearing, which is what the operator heard.
-                //
-                // Bounding this by the *next* word's end was an early attempt and does not work:
-                // that timing is shifted early too, so the bound moves with the error instead of
-                // correcting it.
-                //
-                // Stretching by the whole error was the next, and it beeps a second of innocent
-                // audio before every swear word. [TimingCalibration] measures the offset for the
-                // clip instead, so what is left here only has to cover what the measurement
-                // missed. When it could not measure, the caller passes the wide allowance back
-                // in: too much beep is a nuisance, too little leaves the swearing audible.
+                // Runs past where the word reportedly ends, by however much the timing source is
+                // known to miss. With whisper on the phone that was a lot: it put "Amına koydu mu"
+                // at 30.00-30.97 s where the words really are at 30.68-31.78 s, and ending the beep
+                // where the word reportedly ended stopped in the middle of the swearing.
+                // [SHIFT_ALLOWANCE_US] was sized for that. Scribe's timings are good to a fraction
+                // of that, so the censor passes [RESIDUAL_ALLOWANCE_US] (see AudioCensor).
                 val end = word.endUs + shiftAllowanceUs
                 (word.startUs - padUs).coerceAtLeast(0) to (end + padUs).coerceAtMost(durationUs)
             }
@@ -86,6 +74,15 @@ object CensorWindows {
      * boundary.
      */
     const val RESIDUAL_ALLOWANCE_US = 350_000L
+
+    /**
+     * How far either side of a word the beep reaches when the timings are ElevenLabs Scribe's.
+     *
+     * Measured on the operator's clip: Scribe puts "Amına" at 30.84 s, where cutting the audio by
+     * hand finds the phrase starting at 30.68 s — the opening consonant, 160 ms before the word
+     * Scribe times. 200 ms covers it; the tail is [RESIDUAL_ALLOWANCE_US] on top.
+     */
+    const val SPEECH_PAD_US = 200_000L
 
     /**
      * How far either side of the word the beep reaches.

@@ -1,35 +1,15 @@
 import AVFoundation
 import Accelerate
 
-/// The sample arithmetic the censor pass needs: rate and tempo changes on the way into
-/// recognition, and the beep and crossfades on the way out.
+/// The sample arithmetic the censor pass needs: rate changes on the way into the separation model
+/// and back, and the beep and crossfades on the way out.
 enum PcmOps {
-
-    /// What the recognizer expects: one channel at 16 kHz.
-    static let asrSampleRate = 16_000
 
     /// What the separation model was trained on.
     static let separationSampleRate = 44_100
 
     struct ConversionError: Error {
         var message: String
-    }
-
-    /// Averages every channel into one.
-    ///
-    /// Averaged rather than left-channel-only: speech panned to one side would otherwise arrive
-    /// at the recognizer quiet or missing.
-    static func downmixToMono(_ samples: [Int16], channelCount: Int) -> [Int16] {
-        if channelCount == 1 { return samples }
-        let frames = samples.count / channelCount
-        var mono = [Int16](repeating: 0, count: frames)
-        for frame in 0..<frames {
-            var sum = 0
-            let base = frame * channelCount
-            for channel in 0..<channelCount { sum += Int(samples[base + channel]) }
-            mono[frame] = Int16(clamping: sum / channelCount)
-        }
-        return mono
     }
 
     /// Splits interleaved samples into one array per channel, as the separation model wants.
@@ -50,22 +30,6 @@ enum PcmOps {
             }
         }
         return out
-    }
-
-    static func toFloat(_ samples: [Int16]) -> [Float] {
-        samples.map { Float($0) / 32768 }
-    }
-
-    /// Mono, 16 kHz, floats — one call, because every recognizer pass starts this way.
-    static func forRecognition(
-        _ samples: [Int16],
-        channelCount: Int,
-        sampleRate: Int,
-        speed: Float = 1
-    ) throws -> [Float] {
-        let mono = downmixToMono(samples, channelCount: channelCount)
-        let slowed = try changeTempo(mono, sampleRate: sampleRate, speed: speed)
-        return toFloat(try resample(slowed, channelCount: 1, from: sampleRate, to: asrSampleRate))
     }
 
     /// Resamples without touching the playback speed.
@@ -112,77 +76,6 @@ enum PcmOps {
             throw ConversionError(message: conversionError.localizedDescription)
         }
         return read(outBuffer)
-    }
-
-    /// Stretches or compresses time while leaving pitch alone.
-    ///
-    /// Slowing the audio down is what makes the recognizer hear swearing it otherwise replaces
-    /// with an innocent near-homophone; pitch has to stay put, or the voice stops sounding like a
-    /// voice and the recognition gets worse instead of better.
-    ///
-    /// Rendered through an offline engine because there is no other way to time-stretch on this
-    /// platform — `AVAudioConverter` changes rate but not tempo, and playing it back slowly would
-    /// take as long as the clip.
-    static func changeTempo(_ samples: [Int16], sampleRate: Int, speed: Float) throws -> [Int16] {
-        if speed == 1 { return samples }
-        // The engine will only work in non-interleaved float; handed interleaved 16-bit it
-        // refuses the format outright rather than converting.
-        guard let format = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: Double(sampleRate),
-            channels: 1,
-            interleaved: false
-        ) else {
-            throw ConversionError(message: "No float format at \(sampleRate) Hz")
-        }
-        guard let input = AVAudioPCMBuffer(
-            pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)
-        ), let target = input.floatChannelData else {
-            throw ConversionError(message: "Could not wrap the samples")
-        }
-        input.frameLength = AVAudioFrameCount(samples.count)
-        for i in samples.indices { target[0][i] = Float(samples[i]) / 32768 }
-
-        let engine = AVAudioEngine()
-        let player = AVAudioPlayerNode()
-        let timePitch = AVAudioUnitTimePitch()
-        timePitch.rate = speed
-        engine.attach(player)
-        engine.attach(timePitch)
-        engine.connect(player, to: timePitch, format: format)
-        engine.connect(timePitch, to: engine.mainMixerNode, format: format)
-
-        let expected = AVAudioFramePosition(Double(samples.count) / Double(speed))
-        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
-        try engine.start()
-        player.scheduleBuffer(input, at: nil, options: [], completionHandler: nil)
-        player.play()
-
-        guard let render = AVAudioPCMBuffer(
-            pcmFormat: engine.manualRenderingFormat,
-            frameCapacity: engine.manualRenderingMaximumFrameCount
-        ) else {
-            throw ConversionError(message: "Could not allocate the render buffer")
-        }
-
-        var out: [Int16] = []
-        out.reserveCapacity(Int(expected))
-        while engine.manualRenderingSampleTime < expected {
-            let remaining = AVAudioFrameCount(expected - engine.manualRenderingSampleTime)
-            let status = try engine.renderOffline(
-                min(render.frameCapacity, remaining), to: render
-            )
-            guard status == .success else { break }
-            if let data = render.floatChannelData {
-                for i in 0..<Int(render.frameLength) {
-                    out.append(clampToInt16(data[0][i] * 32768))
-                }
-            }
-        }
-        player.stop()
-        engine.stop()
-        engine.disableManualRenderingMode()
-        return out
     }
 
     /// A tone that covers the word without startling anyone: a sine at `beepHz`, eased in and out

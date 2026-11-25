@@ -32,48 +32,6 @@ final class AudioPipelineTests: XCTestCase {
         )
     }
 
-    func testTheRecognitionFeedKeepsItsLength() async throws {
-        guard let input = clip("censor_test.mp4") else { throw XCTSkip("No censor_test.mp4") }
-        guard let audio = try await AudioTrackDecoder().decode(url: input) else {
-            return XCTFail("no audio track")
-        }
-
-        let samples = try PcmOps.forRecognition(
-            audio.samples, channelCount: audio.channelCount, sampleRate: audio.sampleRate
-        )
-        let expected = Int(audio.durationUs * Int64(PcmOps.asrSampleRate) / 1_000_000)
-        let ratio = Double(samples.count) / Double(expected)
-        print("[pipeline] recognition feed \(samples.count) samples, expected \(expected), "
-            + "ratio \(String(format: "%.5f", ratio)), "
-            + "difference \(Int((Double(samples.count - expected) / 16.0)))ms")
-
-        XCTAssertEqual(ratio, 1.0, accuracy: 0.005, "the recognition feed changed length")
-    }
-
-    /// Where the sound actually starts, in the decoded buffer and in the recognition feed.
-    ///
-    /// A uniform timing shift shows up here as the two disagreeing: if the feed's first loud
-    /// sample is earlier than the decode's, something was trimmed off the front.
-    func testTheFeedStartsWhereTheDecodeDoes() async throws {
-        guard let input = clip("censor_test.mp4") else { throw XCTSkip("No censor_test.mp4") }
-        guard let audio = try await AudioTrackDecoder().decode(url: input) else {
-            return XCTFail("no audio track")
-        }
-
-        let mono = PcmOps.downmixToMono(audio.samples, channelCount: audio.channelCount)
-        let decodedOnsetMs = onsetMs(PcmOps.toFloat(mono), rate: audio.sampleRate)
-        let feed = try PcmOps.forRecognition(
-            audio.samples, channelCount: audio.channelCount, sampleRate: audio.sampleRate
-        )
-        let feedOnsetMs = onsetMs(feed, rate: PcmOps.asrSampleRate)
-        print("[pipeline] first sound: decode \(decodedOnsetMs)ms, feed \(feedOnsetMs)ms")
-
-        XCTAssertEqual(
-            Double(feedOnsetMs), Double(decodedOnsetMs), accuracy: 60,
-            "the recognition feed does not start where the decoded audio does"
-        )
-    }
-
     /// First moment the signal rises well clear of the noise floor.
     private func onsetMs(_ samples: [Float], rate: Int) -> Int {
         let window = rate / 100 // 10 ms

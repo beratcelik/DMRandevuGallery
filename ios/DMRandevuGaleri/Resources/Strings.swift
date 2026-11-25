@@ -82,11 +82,6 @@ enum Strings {
     static let censorAudioOn =
         "Küfür filtresi açık — küfürler bip sesiyle kapatılacak, arka plandaki ses devam edecek"
     static let censorAudioOff = "Küfür filtresi kapalı"
-    static func censorModelsDownloading(_ percent: Int) -> String {
-        "Küfür filtresi hazırlanıyor — %\(percent)"
-    }
-    static let censorModelsFailed =
-        "Küfür filtresi indirilemedi — bağlantıyı kontrol edip tekrar deneyin"
     static let exportFailed = "Video işlenemedi — aktarılmadı. Ham haliyle aktarmak için filtreleri kapatın."
 
     static func progress(_ percent: Int) -> String { "%\(percent)" }
@@ -229,7 +224,7 @@ enum Strings {
     static let tourPlateDetail = "Plakaları bulanıklaştırır. Uzun basmak hızlı ile titiz arasında geçiş yapar; köşedeki şimşek hızlı olduğunu gösterir."
     static let tourWatermarkDetail = "Videoya hesap filigranı basar; rengini ve yerini Ayarlar'dan seçersin. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur."
     static let tourSubtitlesDetail = "Konuşmayı yazıya döküp videoya basar; biçimini Ayarlar'dan seçersin. Video oynarken de görünür."
-    static let tourCensorDetail = "Küfürleri bipler. Uzun basmak otomatik ile elle arasında geçiş yapar; ilk açılışta model dosyalarını indirir."
+    static let tourCensorDetail = "Küfürleri bipler. Uzun basmak otomatik ile elle arasında geçiş yapar."
     static let tourDownloadDetail = "Videoyu seçili filtrelerle telefona kaydeder."
     static let tourStoryDetail = "Videoyu doğrudan Instagram Hikaye düzenleyicisine verir."
     static let tourReelsDetail = "Videoyu fotoğraflara kaydeder ve caption'ı panoya kopyalar; Reels'te videoyu seçip yapıştırırsın."

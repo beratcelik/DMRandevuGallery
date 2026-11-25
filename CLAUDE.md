@@ -32,12 +32,7 @@ Instrumented tests in `app/src/androidTest` need clips pushed by hand to `/data/
 
 ### iOS
 
-You need Xcode 26 with the Metal toolchain. On a fresh clone, or after updating `third_party/whisper.cpp`:
-
-```sh
-git submodule update --init --recursive
-ios/Scripts/build-whisper-xcframework.sh   # writes ios/Frameworks/whisper.xcframework (not committed; linking fails without it)
-```
+You need Xcode 26 with the Metal toolchain (the mosaic is a Metal Core Image kernel).
 
 ```sh
 xcodebuild test -project ios/DMRandevuGaleri.xcodeproj -scheme DMRandevuGaleri \
@@ -89,11 +84,11 @@ The paths below are Android paths. iOS mirrors them under `ios/DMRandevuGaleri/`
   - a profanity beep (`censor/`)
 
   **Invariant:** when any filter is requested and the export fails, it throws. It never falls back to delivering the unfiltered video. The watermark preview runs through the same code as the export.
-- **`media/censor/`** runs whisper.cpp: through the `:whisper` Gradle module (JNI) on Android and through the xcframework on iOS.
-  - The `:whisper` module forces `CMAKE_BUILD_TYPE=Release` even for debug builds. Without it, one recognition pass takes ten minutes.
-  - Recognition runs in several independent passes (`no_context`), which `WordAlignment` reconciles; then `TimingRefiner` re-recognises a snippet around each hit, and vocal separation runs only inside the censor windows.
-  - About 320 MB of models download at runtime into `filesDir/censor-models` and are checked by SHA-256. They are never bundled.
-  - The README section "Küfür filtresi" explains why each pass exists.
+- **`media/speech/`**: `Transcripts` gets a video's speech as timed words from the server (`POST /admin/transcribe`, ElevenLabs Scribe; the phone uploads only the audio track) and keeps them per video URL, so playback and export share one request.
+- **`media/subtitle/`** turns those words into cues (`SubtitleCues`, pure, tested on both platforms), draws them (`SubtitleRenderer`) over the player while it plays and burns them into the export.
+- **`media/censor/`** finds swearing in the same transcript with `ProfanityLexicon` and beeps it with `BeepPatcher`; the vocal separator runs only inside the beep windows so the background keeps playing.
+  - There is no speech recognition on the phone any more (whisper.cpp was removed in November 2026). The README section "Küfür filtresi" has why and how the beep padding was measured.
+  - The separator model (67 MB) downloads at runtime on Android into `filesDir/censor-models`, checked by SHA-256; iOS bundles it.
 - **`InstagramSharing`** handles the Stories and Reels hand-off using Meta app id `1059486250258693` (`META_APP_ID` / `metaAppID`). No hand-off accepts a caption, so the generated caption travels on the clipboard. The README "Notes" section covers the Live-mode requirement, and why a rejection can't be detected from inside the app.
 
 ### Pinned and fixed choices

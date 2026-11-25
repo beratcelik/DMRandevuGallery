@@ -68,8 +68,6 @@ struct VideoPageView: View {
     @State private var durationMS: Int64 = 0
     @State private var scrubbing = false
     @State private var holding = false
-    /// Non-nil only while the models are coming down, which is a one-off on first use.
-    @State private var censorDownload: Int?
     /// Bu videonun konuşması (altyazı), gelince; bkz. ``loadSubtitles()``.
     @State private var subtitleWords: [TimedWord]?
     @State private var subtitleFailed = false
@@ -705,31 +703,11 @@ struct VideoPageView: View {
         }
     }
 
-    /// Switches the censor on, downloading the speech models the first time.
-    ///
-    /// Only switched on once every model is present and verified: a half-downloaded one would
-    /// fail every export rather than censor anything.
+    /// Switches the censor on and off. Nothing to download first: the swearing is found in the
+    /// server's transcript and the separation model ships in the app.
     private func toggleCensor() {
-        if model.censorAudio {
-            model.setCensorAudio(false)
-            model.toast = Strings.censorAudioOff
-            return
-        }
-        censorDownload = 0
-        Task {
-            defer { censorDownload = nil }
-            do {
-                try await ServiceLocator.censorModels.ensureAvailable { fraction in
-                    Task { @MainActor in censorDownload = Int(fraction * 100) }
-                }
-                model.setCensorAudio(true)
-                model.toast = Strings.censorAudioOn
-            } catch is CancellationError {
-                // The page went away; nothing to report.
-            } catch {
-                model.toast = Strings.censorModelsFailed
-            }
-        }
+        model.setCensorAudio(!model.censorAudio)
+        model.toast = model.censorAudio ? Strings.censorAudioOn : Strings.censorAudioOff
     }
 
     // MARK: - Altyazı
@@ -847,39 +825,31 @@ struct VideoPageView: View {
             }
             .accessibilityIdentifier("toggleSubtitles")
 
-            if let percent = censorDownload {
-                Text("%\(percent)")
-                    .font(.caption2)
-                    .foregroundStyle(.white)
-                    .frame(width: Self.toggleTouch, height: Self.toggleTouch)
-                    .accessibilityIdentifier("censorDownload")
-            } else {
-                // Tap switches the filter; holding switches whether it listens to the video or
-                // only beeps what was marked by hand — the same shape as the plate toggle,
-                // because it is the same kind of choice: a knob to set, not one to reach for.
-                ZStack(alignment: .bottomTrailing) {
-                    toggle(
-                        icon: model.censorAudio ? "speaker.slash.fill" : "speaker.wave.2",
-                        on: model.censorAudio,
-                        action: toggleCensor
-                    )
-                    if model.censorAudio && model.censorByHand {
-                        // A hand on the corner for the by-hand setting, nothing for automatic —
-                        // so the icon says which of the two the long press left it on.
-                        Image(systemName: "hand.tap.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.white)
-                            .padding(.trailing, 4)
-                            .padding(.bottom, 6)
-                            .allowsHitTesting(false)
-                    }
+            // Tap switches the filter; holding switches whether it listens to the video or
+            // only beeps what was marked by hand — the same shape as the plate toggle,
+            // because it is the same kind of choice: a knob to set, not one to reach for.
+            ZStack(alignment: .bottomTrailing) {
+                toggle(
+                    icon: model.censorAudio ? "speaker.slash.fill" : "speaker.wave.2",
+                    on: model.censorAudio,
+                    action: toggleCensor
+                )
+                if model.censorAudio && model.censorByHand {
+                    // A hand on the corner for the by-hand setting, nothing for automatic —
+                    // so the icon says which of the two the long press left it on.
+                    Image(systemName: "hand.tap.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white)
+                        .padding(.trailing, 4)
+                        .padding(.bottom, 6)
+                        .allowsHitTesting(false)
                 }
-                .onLongPressGesture(minimumDuration: Self.modeHold) {
-                    model.setCensorByHand(!model.censorByHand)
-                    model.toast = model.censorByHand ? Strings.censorByHand : Strings.censorAuto
-                }
-                .accessibilityIdentifier("toggleCensor")
             }
+            .onLongPressGesture(minimumDuration: Self.modeHold) {
+                model.setCensorByHand(!model.censorByHand)
+                model.toast = model.censorByHand ? Strings.censorByHand : Strings.censorAuto
+            }
+            .accessibilityIdentifier("toggleCensor")
 
         }
         .padding(.leading, 28)

@@ -63,6 +63,13 @@ enum CensorWindows {
     /// margin that the end of a phrase, where the drift is largest, is still covered.
     static let shiftAllowance: Int64 = 900_000
 
+    /// How far either side of a word the beep reaches when the timings are ElevenLabs Scribe's.
+    ///
+    /// Measured on the operator's clip: Scribe puts "Amına" at 30.84 s, where cutting the audio by
+    /// hand finds the phrase starting at 30.68 s — the opening consonant, 160 ms before the word
+    /// Scribe times. 200 ms covers it; the tail is ``residualAllowance`` on top.
+    static let speechPad: Int64 = 200_000
+
     /// And what is left once the words *have* been placed: the residual of that measurement,
     /// plus a little for the word boundary.
     static let residualAllowance: Int64 = 350_000

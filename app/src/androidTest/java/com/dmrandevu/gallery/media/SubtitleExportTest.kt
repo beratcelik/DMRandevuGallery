@@ -9,9 +9,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.dmrandevu.gallery.media.censor.AudioCensor
 import com.dmrandevu.gallery.media.censor.CensorModels
 import com.dmrandevu.gallery.media.censor.TimedWord
-import com.dmrandevu.gallery.media.subtitle.SubtitleRequest
+import com.dmrandevu.gallery.media.speech.SpeechSource
 import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
-import com.dmrandevu.gallery.media.subtitle.Transcriber
+import com.dmrandevu.gallery.media.speech.Transcriber
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertTrue
@@ -73,7 +73,7 @@ class SubtitleExportTest {
         val input = File(context.cacheDir, "sub_input.mp4").also { sample.copyTo(it, true) }
         val output = File(context.cacheDir, name).also { it.delete() }
         val result = VideoExporter(context, AudioCensor(context, models), transcriber).export(
-            input, output, ExportOptions(subtitles = SubtitleRequest(style, "test://clip", "test"))
+            input, output, ExportOptions(subtitles = style, speech = SpeechSource("test://clip", "test"))
         ) {}
         assertTrue("Subtitles have to re-encode; got $result", result is VideoExporter.Result.Exported)
         return frameAt(input) to frameAt(output)

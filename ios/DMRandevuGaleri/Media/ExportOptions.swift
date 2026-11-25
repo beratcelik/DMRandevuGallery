@@ -12,7 +12,10 @@ struct ExportOptions: Equatable {
     /// Account handle to burn into the picture and how it looks, or nil to leave the video unmarked.
     var watermark: Watermark?
     /// Konuşmayı yazıya döküp bu biçimde videoya bas, ya da nil. Biplenen kelimeler altyazıda yıldızlı.
-    var subtitles: SubtitleRequest?
+    var subtitles: SubtitleStyle?
+    /// Videonun konuşmasının nereden alınacağı (sunucu, ElevenLabs Scribe). Altyazı da, otomatik kipteki
+    /// küfür filtresi de buna dayanıyor; ikisinden biri istenip bu yoksa dışa aktarma bozuluyor.
+    var speech: SpeechSource?
     /// Beep over Turkish swearing, leaving the background sound playing underneath.
     var censorAudio = false
     /// Whether milder insults are beeped too, or only outright profanity.

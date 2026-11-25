@@ -11,8 +11,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The sample arithmetic the censor pass needs: rate and tempo changes on the way into
- * recognition, and the beep and crossfades on the way out.
+ * The sample arithmetic the censor pass needs: rate changes on the way into the separation model
+ * and back, and the beep and crossfades on the way out.
  *
  * Rate conversion goes through media3's own Sonic rather than anything written here. It already
  * ships with the app, and a naive resampler folds everything above the new Nyquist back down as
@@ -21,30 +21,8 @@ import kotlin.math.sin
 @UnstableApi
 object PcmOps {
 
-    /** What the recognizer expects: one channel at 16 kHz. */
-    const val ASR_SAMPLE_RATE = 16_000
-
     /** What the separation model was trained on. */
     const val SEPARATION_SAMPLE_RATE = 44_100
-
-    /**
-     * Averages every channel into one.
-     *
-     * Averaged rather than left-channel-only: speech panned to one side would otherwise arrive
-     * at the recognizer quiet or missing.
-     */
-    fun downmixToMono(samples: ShortArray, channelCount: Int): ShortArray {
-        if (channelCount == 1) return samples
-        val frames = samples.size / channelCount
-        val mono = ShortArray(frames)
-        for (frame in 0 until frames) {
-            var sum = 0
-            val base = frame * channelCount
-            for (channel in 0 until channelCount) sum += samples[base + channel]
-            mono[frame] = (sum / channelCount).toShort()
-        }
-        return mono
-    }
 
     /** Splits interleaved samples into one array per channel, as the separation model wants. */
     fun deinterleave(samples: ShortArray, channelCount: Int): Array<FloatArray> {
@@ -66,8 +44,6 @@ object PcmOps {
         return out
     }
 
-    fun toFloat(samples: ShortArray) = FloatArray(samples.size) { samples[it] / 32768f }
-
     /** Resamples without touching the playback speed. */
     fun resample(
         samples: ShortArray,
@@ -78,36 +54,6 @@ object PcmOps {
         if (fromRate == toRate) return samples
         val sonic = SonicAudioProcessor().apply { setOutputSampleRateHz(toRate) }
         return runOffline(sonic, samples, fromRate, channelCount)
-    }
-
-    /**
-     * Stretches or compresses time while leaving pitch alone.
-     *
-     * Slowing the audio down is what makes the recognizer hear swearing it otherwise replaces
-     * with an innocent near-homophone; pitch has to stay put, or the voice stops sounding like a
-     * voice and the recognition gets worse instead of better.
-     */
-    fun changeTempo(
-        samples: ShortArray,
-        channelCount: Int,
-        sampleRate: Int,
-        speed: Float
-    ): ShortArray {
-        if (speed == 1f) return samples
-        val sonic = SonicAudioProcessor().apply { setSpeed(speed) }
-        return runOffline(sonic, samples, sampleRate, channelCount)
-    }
-
-    /** Mono, 16 kHz, floats — one call, because every recognizer pass starts this way. */
-    fun forRecognition(
-        samples: ShortArray,
-        channelCount: Int,
-        sampleRate: Int,
-        speed: Float = 1f
-    ): FloatArray {
-        val mono = downmixToMono(samples, channelCount)
-        val slowed = changeTempo(mono, 1, sampleRate, speed)
-        return toFloat(resample(slowed, 1, sampleRate, ASR_SAMPLE_RATE))
     }
 
     /**

@@ -16,19 +16,10 @@ Deployment target iOS 18.
 
 ## Building it on another Mac
 
-Two things the clone does not bring with it. Both are deliberate: one is a pinned upstream
-checkout, the other its build product.
-
 ```sh
-git clone --recurse-submodules https://github.com/beratcelik/DMRandevuGallery.git
-cd DMRandevuGallery
-ios/Scripts/build-whisper-xcframework.sh   # writes ios/Frameworks/whisper.xcframework
-open ios/DMRandevuGaleri.xcodeproj
+git clone https://github.com/beratcelik/DMRandevuGallery.git
+open DMRandevuGallery/ios/DMRandevuGaleri.xcodeproj
 ```
-
-An existing clone that missed the submodule: `git submodule update --init --recursive`. Without
-it the script has no sources; without the script the project has no whisper framework and the
-build stops at linking.
 
 Then, in Signing & Capabilities, **set your own team and change the bundle identifier**.
 `ai.cheto.gallery` is registered to the team that builds this (`HAZ2FMYWDT`), and Apple will not

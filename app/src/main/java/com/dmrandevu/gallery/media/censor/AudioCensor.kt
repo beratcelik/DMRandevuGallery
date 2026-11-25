@@ -5,15 +5,21 @@ import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import java.io.File
 
 /**
  * Works out what to censor in a video, and renders the audio that will replace it.
  *
- * The stages are deliberately sequential and each is closed before the next begins. Two speech
- * models and a separation model together are close to a third of a gigabyte of weights, and
- * holding them alongside a decoded audio track is how this gets killed on a mid-range phone.
+ * WHERE THE SWEARING COMES FROM: the video's transcript, which the server gets from ElevenLabs
+ * Scribe (see `media/speech/Transcripts`) — the same words the subtitles use. This used to be
+ * found on the phone by several whisper passes plus a timing pass, a minute or more per clip and
+ * a third of a gigabyte of models. Whisper also wrote the swearing around: on the operator's own
+ * clip small heard "Ama ne kodumu" for "Amına kodumun", and base timed it 700 ms early. Scribe
+ * wrote it as said, at the right time, in a second and a half. The lexicon still decides what is
+ * swearing; only the hearing moved.
+ *
+ * The separation model still runs here, on the phone: it is what keeps the music playing under
+ * the beep, and it only runs inside the windows, so it costs seconds.
  *
  * Nothing here falls back to leaving the audio alone. Every failure throws, because the quiet
  * alternative is an export with the swearing still in it — which is the only thing this filter
@@ -22,37 +28,32 @@ import java.io.File
 @UnstableApi
 class AudioCensor(
     private val context: Context,
-    private val models: CensorModels
+    private val models: CensorModels,
+    private val lexicon: ProfanityLexicon = ProfanityLexicon()
 ) {
 
-    class CensorFailedException(
-        message: String,
-        cause: Throwable? = null,
-        /**
-         * True when the audio was understood perfectly well and the swearing simply could not be
-         * given a time. Worth telling apart: it means the video really does need handling, not
-         * that the app broke.
-         */
-        val heardButUnplaced: Boolean = false
-    ) : Exception(message, cause)
+    class CensorFailedException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
     /**
-     * Decodes [input], finds the swearing, and renders the replacement audio.
+     * Decodes [input], finds the swearing in [words], and renders the replacement audio.
      *
-     * Returns an empty plan when there is nothing to do — no audio track, or no swearing — which
-     * the caller treats as "leave this video alone" rather than as a failure.
+     * [words] is the video's transcript; it is not needed when [byHand], where only [manual] is
+     * beeped and nothing is listened to. Returns an empty plan when there is nothing to do — no
+     * audio track, or no swearing — which the caller treats as "leave this video alone" rather
+     * than as a failure.
      *
-     * [onProgress] reports 0..1 across every stage.
+     * [onProgress] reports 0..100 across every stage.
      */
     suspend fun analyze(
         input: File,
         tiers: Set<ProfanityLexicon.Tier>,
         manual: List<CensorWindow> = emptyList(),
         byHand: Boolean = false,
+        words: List<TimedWord>? = null,
         onProgress: (Int) -> Unit
     ): CensorPlan = withContext(Dispatchers.Default) {
         try {
-            analyzeOrThrow(input, tiers, manual, byHand, onProgress)
+            analyzeOrThrow(input, tiers, manual, byHand, words, onProgress)
         } catch (e: CensorFailedException) {
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -67,10 +68,16 @@ class AudioCensor(
         tiers: Set<ProfanityLexicon.Tier>,
         manual: List<CensorWindow>,
         byHand: Boolean,
+        words: List<TimedWord>?,
         onProgress: (Int) -> Unit
     ): CensorPlan {
         if (!models.allInstalled) {
-            throw CensorFailedException("The censor models are not on the phone yet")
+            throw CensorFailedException("The separation model is not on the phone yet")
+        }
+        // Checked before anything is decoded: a censor asked to listen with nothing to listen to
+        // must fail, not quietly beep nothing.
+        if (!byHand && words == null) {
+            throw CensorFailedException("Censoring needs the video's transcript, and none was given")
         }
 
         val audio = AudioTrackDecoder().decode(input) { fraction ->
@@ -80,25 +87,29 @@ class AudioCensor(
         if (audio.frameCount == 0L) return CensorPlan.nothing()
 
         // By hand means the listening is already done, by someone who can hear what the
-        // recognizer cannot. Running it anyway costs minutes to be told what the operator has
-        // already said — on exactly the clips it failed, which is why they marked them.
-        //
-        // A choice rather than a guess. Deciding this by whether any marks exist would silently
-        // stop looking at the rest of a clip the moment one word was marked on it.
+        // transcript missed. A choice rather than a guess: deciding this by whether any marks
+        // exist would silently stop listening to the rest of a clip once one word was marked.
         val windows = if (byHand) {
             Log.i(TAG, "by hand: beeping ${manual.size} marked stretches, not listening")
-            onProgress(RECOGNISE_TO)
             mergeAll(manual, audio)
         } else {
-            SpeechRecognizer(models).use { recognizer ->
-                val found = recognizer.findProfanity(audio, tiers) { fraction ->
-                    onProgress(band(RECOGNISE_FROM, RECOGNISE_TO, fraction))
-                }
-                // Marks stand alongside whatever was heard: the operator saw something the
-                // recognizer might not, and both belong in the same export.
-                mergeAll(windowsFor(audio, found, manual) + manual, audio)
-            }
+            val heard = requireNotNull(words)
+            val hits = lexicon.hits(heard.map { it.text }, tiers)
+            Log.i(TAG, "transcript: ${heard.size} words, ${hits.size} to beep")
+            val found = CensorWindows.build(
+                heard,
+                hits,
+                audio.durationUs,
+                padUs = CensorWindows.SPEECH_PAD_US,
+                shiftAllowanceUs = CensorWindows.RESIDUAL_ALLOWANCE_US
+            )
+            // Marks stand alongside whatever was heard: the operator saw something the
+            // transcript might not, and both belong in the same export. Joined without padding
+            // again: the heard windows already carry theirs, and padding them twice made the beep
+            // on the operator's clip 1.67 s for a 1.1 s phrase.
+            join(found + mergeAll(manual, audio), audio)
         }
+        onProgress(DECODE_TO)
         if (windows.isEmpty()) return CensorPlan.nothing()
 
         val patches = VocalSeparator(models.fileFor(CensorModels.Model.VOCAL_SEPARATOR)).use {
@@ -117,52 +128,6 @@ class AudioCensor(
         )
     }
 
-    /**
-     * Turns what the recognizer heard into beeps, and refuses to let swearing through unplaced.
-     */
-    private fun windowsFor(
-        audio: AudioTrackDecoder.DecodedAudio,
-        found: SpeechRecognizer.Result,
-        manual: List<CensorWindow>
-    ): List<CensorWindow> {
-        // A second look at a few seconds around each hit places it to within a frame or two, so
-        // the beep can be tight. Where that could not be confirmed the rough timing stands, and
-        // with it a window wide enough to cover being a second out.
-        val allowance = if (found.refined) {
-            CensorWindows.RESIDUAL_ALLOWANCE_US
-        } else {
-            CensorWindows.SHIFT_ALLOWANCE_US
-        }
-        val placed = CensorWindows.build(
-            found.words, found.hits, audio.durationUs, shiftAllowanceUs = allowance
-        )
-        if (found.unplaced.isEmpty()) return placed
-
-        // Swearing was heard and could not be timed — but the operator has been through this clip
-        // by hand, so they have seen what the app could not and the export is theirs to make.
-        if (manual.isNotEmpty()) {
-            Log.i(TAG, "unplaced ${found.unplaced}, but this clip was marked by hand")
-            return placed
-        }
-
-        // Something was heard and could not be given a time, so the export stops here.
-        //
-        // Not a judgement call: a video with some of its swearing beeped is still a video with
-        // swearing in it, and it is worse than an obvious failure because it looks like it
-        // worked. The timing pass hears almost nothing on a loud clip — eleven words in
-        // sixty-five seconds on the one that prompted this — and a verdict with no word to
-        // attach to cannot be placed at all.
-        //
-        // Walking the clip in short snippets was tried as a way out and dropped: it cost five
-        // minutes and found nothing, because whisper leans on context and a few seconds of
-        // shouting over music reads to it as music.
-        throw CensorFailedException(
-            "Heard ${found.unplaced.distinct().joinToString(", ")} but could not place " +
-                "${if (placed.isEmpty()) "any of it" else "all of it"}",
-            heardButUnplaced = true
-        )
-    }
-
     /** Through the same arithmetic the rest uses, so overlapping beeps become one. */
     private fun mergeAll(
         windows: List<CensorWindow>,
@@ -178,19 +143,26 @@ class AudioCensor(
         )
     }
 
+    /** Overlapping or nearly touching windows become one; nothing is widened. */
+    private fun join(
+        windows: List<CensorWindow>,
+        audio: AudioTrackDecoder.DecodedAudio
+    ): List<CensorWindow> {
+        val asWords = windows.map { TimedWord("", it.startUs, it.endUs) }
+        return CensorWindows.build(asWords, asWords.indices.toSet(), audio.durationUs, padUs = 0, shiftAllowanceUs = 0)
+    }
+
     private fun band(from: Int, to: Int, fraction: Float) =
         from + ((to - from) * fraction).toInt().coerceIn(0, to - from)
 
     private companion object {
-        // Recognition dominates: five passes over the whole track against one decode and a few
-        // seconds of separation.
+        // Separation dominates now that recognition is the server's: one decode, then the model
+        // over each window.
         const val DECODE_FROM = 0
-        const val DECODE_TO = 8
-        const val RECOGNISE_FROM = 8
-        const val RECOGNISE_TO = 88
-        const val SEPARATE_FROM = 88
+        const val DECODE_TO = 20
+        const val SEPARATE_FROM = 20
         const val SEPARATE_TO = 100
 
-        const val TAG = "CensorAsr"
+        const val TAG = "Censor"
     }
 }

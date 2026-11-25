@@ -11,11 +11,13 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * The models the censor pass needs, fetched the first time the filter is switched on.
+ * The model the censor pass needs, fetched the first time the filter is switched on: the vocal
+ * separator, which keeps the music playing under the beep. Hearing the swearing is the server's
+ * job now (see AudioCensor); the two whisper models that used to come down with it are gone, and
+ * [removeObsolete] clears them off phones that still have them.
  *
- * They are not in the APK. Together they are about 320 MB, which would turn a 30 MB install into
- * something nobody wants to sit through on a phone, for a filter that may never be used. They are
- * downloaded once, verified, and kept.
+ * It is not in the APK: 67 MB for a filter that may never be used. It is downloaded once,
+ * verified, and kept.
  *
  * A model that is missing or damaged fails the export. Falling back to a shorter word list, or to
  * no censoring, would hand over a video with the swearing still in it — the one outcome this
@@ -37,28 +39,6 @@ class CensorModels(private val context: Context, private val client: OkHttpClien
         val sizeBytes: Long,
         val sha256: String
     ) {
-        /**
-         * Catches swearing that the larger model writes around: measured on real clips it heard
-         * "Amına koydum" where small answered "Ama ne kodumu".
-         */
-        WHISPER_BASE(
-            fileName = "ggml-base-q5_1.bin",
-            url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
-            sizeBytes = 59_707_625,
-            sha256 = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"
-        ),
-
-        /**
-         * Hears speech that base misses entirely — base returned nothing but "[MÜZİK ÇALIYOR]" on
-         * a clip this one transcribed in full. Neither is reliable alone, so both run.
-         */
-        WHISPER_SMALL(
-            fileName = "ggml-small-q5_1.bin",
-            url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
-            sizeBytes = 190_085_487,
-            sha256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
-        ),
-
         /** Separates the voice from the background so the beep can leave the music playing. */
         VOCAL_SEPARATOR(
             fileName = "UVR-MDX-NET-Voc_FT.onnx",
@@ -86,6 +66,7 @@ class CensorModels(private val context: Context, private val client: OkHttpClien
      * Downloads whatever is missing. [onProgress] reports 0..1 across all of them together.
      */
     suspend fun ensureAvailable(onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        removeObsolete()
         val missing = Model.entries.filterNot(::isInstalled)
         if (missing.isEmpty()) {
             onProgress(1f)
@@ -157,6 +138,15 @@ class CensorModels(private val context: Context, private val client: OkHttpClien
         } finally {
             partial.delete()
         }
+    }
+
+    /**
+     * Deletes what this directory holds that no [Model] names — the whisper models (a quarter of a
+     * gigabyte) from when the censor listened on the phone.
+     */
+    fun removeObsolete() {
+        val known = Model.entries.map { it.fileName }.toSet()
+        modelDir().listFiles()?.filter { it.name !in known }?.forEach { it.delete() }
     }
 
     /**

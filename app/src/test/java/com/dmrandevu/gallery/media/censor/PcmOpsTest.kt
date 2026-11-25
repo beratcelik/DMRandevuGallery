@@ -16,19 +16,6 @@ class PcmOpsTest {
     private val rate = 44_100
 
     @Test
-    fun `downmix averages the channels`() {
-        val stereo = shortArrayOf(100, 300, -200, 0, 1000, 2000)
-        val mono = PcmOps.downmixToMono(stereo, 2)
-        assertEquals(listOf<Short>(200, -100, 1500), mono.toList())
-    }
-
-    @Test
-    fun `downmix leaves mono alone`() {
-        val mono = shortArrayOf(1, 2, 3)
-        assertTrue(PcmOps.downmixToMono(mono, 1) === mono)
-    }
-
-    @Test
     fun `deinterleave and interleave round-trip`() {
         val stereo = shortArrayOf(1000, -1000, 2000, -2000, 3000, -3000)
         val channels = PcmOps.deinterleave(stereo, 2)

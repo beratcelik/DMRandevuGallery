@@ -1,7 +1,8 @@
 package com.dmrandevu.gallery.media
 
 import com.dmrandevu.gallery.media.censor.CensorWindow
-import com.dmrandevu.gallery.media.subtitle.SubtitleRequest
+import com.dmrandevu.gallery.media.speech.SpeechSource
+import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
 
 /**
@@ -21,7 +22,13 @@ data class ExportOptions(
      * Konuşmayı yazıya döküp bu biçimde videoya bas, ya da null. Biplenen kelimeler altyazıda
      * yıldızlı.
      */
-    val subtitles: SubtitleRequest? = null,
+    val subtitles: SubtitleStyle? = null,
+    /**
+     * Videonun konuşmasının nereden alınacağı (sunucu, ElevenLabs Scribe). Altyazı da, otomatik
+     * kipteki küfür filtresi de buna dayanıyor; ikisinden biri istenip bu yoksa dışa aktarma
+     * bozuluyor.
+     */
+    val speech: SpeechSource? = null,
     /** Beep over Turkish swearing, leaving the background sound playing underneath. */
     val censorAudio: Boolean = false,
     /** Whether milder insults are beeped too, or only outright profanity. */

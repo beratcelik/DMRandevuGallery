@@ -110,7 +110,6 @@
     <string name="mark_hint">Küfrü işaretle (basılı tut)</string>
     <string name="mark_holding">İşaretleniyor…</string>
     <string name="mark_remove">Buradakini sil</string>
-    <string name="censor_unplaced">Küfür duyuldu ama yeri bulunamadı — video aktarılmadı. Filtresiz aktarmak için filtreyi kapatın.</string>
     <string name="export_failed">Video işlenemedi — aktarılmadı. Ham haliyle aktarmak için filtreleri kapatın.</string>
 
     <!-- Trafik İhbar köprüsü -->

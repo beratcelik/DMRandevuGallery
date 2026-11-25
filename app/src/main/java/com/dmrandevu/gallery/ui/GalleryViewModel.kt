@@ -24,7 +24,7 @@ import com.dmrandevu.gallery.data.ihbarItemFor
 import com.dmrandevu.gallery.data.toMark
 import com.dmrandevu.gallery.media.ExportOptions
 import com.dmrandevu.gallery.media.censor.CensorWindow
-import com.dmrandevu.gallery.media.subtitle.SubtitleRequest
+import com.dmrandevu.gallery.media.speech.SpeechSource
 import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
 import com.dmrandevu.gallery.media.watermark.WatermarkStyle
@@ -980,9 +980,9 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         blurPlates = _blurPlates.value,
         fastPlates = _fastPlates.value,
         watermark = activeWatermark(),
-        subtitles = settings.activeSubtitles()?.let { style ->
-            val conversation = conversationKey?.let { key -> items.firstOrNull { it.key == key } }
-            conversation?.urls?.getOrNull(mediaIndex)?.let { SubtitleRequest(style, it, conversation.salonId) }
+        subtitles = settings.activeSubtitles(),
+        speech = conversationKey?.let { key -> items.firstOrNull { it.key == key } }?.let { conversation ->
+            conversation.urls.getOrNull(mediaIndex)?.let { SpeechSource(it, conversation.salonId) }
         },
         censorAudio = _censorAudio.value,
         censorInsults = settings.censorInsults,

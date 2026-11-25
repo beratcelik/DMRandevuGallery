@@ -12,13 +12,10 @@ enum ServiceLocator {
     /// Trafik İhbar köprüsü. Galeri deposundan ayrı: başka bir sunucu, başka bir
     /// kimlik doğrulama ve 401'in bambaşka bir anlamı (bkz. IhbarRepository).
     private(set) static var ihbarRepository: IhbarRepository!
-    /// Downloads and verifies the speech models the censor filter needs.
-    static let censorModels = CensorModels()
-
     /// Stretches the operator marked by hand, for clips the recognizer cannot place.
     static let manualMarks = ManualMarks()
 
-    /// Videoların konuşması (altyazı); oynatma ve dışa aktarma aynı önbelleği kullanıyor.
+    /// Videoların konuşması (altyazı, küfür filtresi); oynatma ve dışa aktarma aynı önbelleği kullanıyor.
     private(set) static var transcripts: Transcripts!
 
     private(set) static var exporter: VideoExporter!
@@ -44,7 +41,9 @@ enum ServiceLocator {
         ihbarRepository = IhbarRepository(session: session, settings: settings)
         transcripts = Transcripts(repository: repository, session: session)
         // Oynatırken alınmışsa önbellekten, yoksa dışa aktarılan videonun kendi sesinden.
-        exporter = VideoExporter(audioCensor: AudioCensor(models: censorModels), transcriber: transcripts)
+        exporter = VideoExporter(audioCensor: AudioCensor(), transcriber: transcripts)
+        // Eski sürümlerin küfür filtresi için indirdiği konuşma modelleri artık kullanılmıyor.
+        Task.detached(priority: .background) { AudioCensor.removeObsoleteSpeechModels() }
         downloader = Downloader(session: session, repository: repository, exporter: exporter)
     }
 }

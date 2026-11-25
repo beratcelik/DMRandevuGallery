@@ -1,4 +1,4 @@
-package com.dmrandevu.gallery.media.subtitle
+package com.dmrandevu.gallery.media.speech
 
 import android.content.Context
 import android.media.MediaCodec
@@ -20,23 +20,24 @@ import java.io.File
 import java.nio.ByteBuffer
 
 /**
- * Altyazının istendiği dışa aktarmada konuşmanın nereden geleceği; [VideoExporter] bunu soruyor.
+ * Dışa aktarmada konuşmanın nereden geleceği; [VideoExporter] bunu altyazı da, küfür filtresi de
+ * için soruyor.
  *
- * Arayüz, çünkü dışa aktarma testleri sunucuya gitmeden altyazının videoya basıldığını sınayabilmeli.
+ * Arayüz, çünkü dışa aktarma testleri sunucuya gitmeden altyazının basıldığını ve küfrün
+ * biplendiğini sınayabilmeli.
  */
 fun interface Transcriber {
     /** [input] dışa aktarılan videonun kendisi. Konuşma yoksa boş; alınamazsa fırlatır. */
-    suspend fun transcribe(input: File, request: SubtitleRequest): List<TimedWord>
+    suspend fun transcribe(input: File, source: SpeechSource): List<TimedWord>
 
     companion object {
-        /** Altyazı hiç istenmeyecek bir dışa aktarıcı için (testler). İstenirse açıkça bozulur. */
+        /** Konuşmayı hiç dinlemeyecek bir dışa aktarıcı için (testler). İstenirse açıkça bozulur. */
         val NONE = Transcriber { _, _ -> throw IllegalStateException("This exporter has no transcriber") }
     }
 }
 
-/** Bir videonun altyazısı: hangi biçimde, hangi videonun, hangi hesabın. */
-data class SubtitleRequest(
-    val style: SubtitleStyle,
+/** Konuşması istenen video: hangi videonun, hangi hesabın. */
+data class SpeechSource(
     /** Videonun ham adresi; konuşma bununla önbellekte bulunuyor. */
     val mediaUrl: String,
     /** Sunucu yalnızca oturumun kendi hesabına ait videoyu yazıya döküyor. */
@@ -47,7 +48,7 @@ data class SubtitleRequest(
  * Videoların konuşması, sunucudan alınmış ve videonun adresine göre saklanmış.
  *
  * NEDEN TEK YERDE: aynı video hem oynatılırken (altyazı ekranda görünsün diye) hem dışa aktarılırken
- * yazıya dökülmeli. İkisi de buradan istiyor: oynatırken başlamış bir istek dışa aktarmada
+ * (altyazı basılsın, küfür biplensin diye) yazıya dökülmeli. İkisi de buradan istiyor: oynatırken başlamış bir istek dışa aktarmada
  * bekleniyor, bitmiş olanın sonucu hemen geliyor — operatör ikinci kez beklemiyor, sunucu ikinci kez
  * ödemiyor. Başarısız olan saklanmıyor; bir sonraki istek yeniden deniyor.
  *
