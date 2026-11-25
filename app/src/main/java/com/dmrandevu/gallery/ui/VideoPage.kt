@@ -2,7 +2,6 @@ package com.dmrandevu.gallery.ui
 
 import android.util.Log
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -138,6 +137,8 @@ fun VideoPage(
      * kaydırabilmesi demekti.
      */
     onAdvance: () -> Unit,
+    /** Bildirimler galerinin kendi kutusunda (InAppToast.kt), sistemin logolu Toast'ında değil. */
+    toaster: Toaster,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -591,9 +592,7 @@ fun VideoPage(
                                 val renewed = viewModel.refreshLinks(conversation)
                                 refreshing = false
                                 if (!renewed) {
-                                    Toast.makeText(
-                                        context, R.string.video_refresh_failed, Toast.LENGTH_SHORT
-                                    ).show()
+                                    toaster.show(R.string.video_refresh_failed)
                                 }
                             }
                         }
@@ -839,11 +838,7 @@ fun VideoPage(
                 modifier = Modifier.size(FILTER_TOGGLE),
                 onClick = {
                     viewModel.setBlurFaces(!blurFaces)
-                    Toast.makeText(
-                        context,
-                        if (blurFaces) R.string.face_blur_off else R.string.face_blur_on,
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    toaster.show(if (blurFaces) R.string.face_blur_off else R.string.face_blur_on)
                 }
             ) {
                 Icon(
@@ -858,19 +853,14 @@ fun VideoPage(
                 Modifier.size(FILTER_TOGGLE).combinedClickable(
                     onClick = {
                         viewModel.setBlurPlates(!blurPlates)
-                        Toast.makeText(
-                            context,
-                            if (blurPlates) R.string.plate_blur_off else R.string.plate_blur_on,
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        toaster.show(if (blurPlates) R.string.plate_blur_off else R.string.plate_blur_on)
                     },
                     onLongClick = {
                         viewModel.setFastPlates(!fastPlates)
-                        Toast.makeText(
-                            context,
+                        toaster.show(
                             if (fastPlates) R.string.plates_thorough else R.string.plates_fast,
-                            Toast.LENGTH_LONG
-                        ).show()
+                            long = true
+                        )
                     }
                 )
             ) {
@@ -900,17 +890,15 @@ fun VideoPage(
                 modifier = Modifier.size(FILTER_TOGGLE),
                 onClick = {
                     viewModel.setWatermark(!watermark)
-                    Toast.makeText(
-                        context,
+                    toaster.show(
                         if (watermark) R.string.watermark_off
                         // "Gezinecek" yalnızca gezinen filigran için doğru; sabit olan başka bir şey söylüyor.
                         else when (viewModel.watermarkStyle.value.placement) {
                             WatermarkPlacement.WANDER -> R.string.watermark_on
                             WatermarkPlacement.TOP -> R.string.watermark_on_top
                             WatermarkPlacement.CENTER -> R.string.watermark_on_center
-                        },
-                        Toast.LENGTH_SHORT
-                    ).show()
+                        }
+                    )
                 }
             ) {
                 Icon(
@@ -923,11 +911,7 @@ fun VideoPage(
                 modifier = Modifier.size(FILTER_TOGGLE),
                 onClick = {
                     viewModel.setSubtitles(!subtitles)
-                    Toast.makeText(
-                        context,
-                        if (subtitles) R.string.subtitles_off else R.string.subtitles_on,
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    toaster.show(if (subtitles) R.string.subtitles_off else R.string.subtitles_on)
                 }
             ) {
                 Icon(
@@ -946,17 +930,15 @@ fun VideoPage(
                         enabled = censorDownload == null,
                         onLongClick = {
                             viewModel.setCensorByHand(!censorByHand)
-                            Toast.makeText(
-                                context,
+                            toaster.show(
                                 if (censorByHand) R.string.censor_auto else R.string.censor_by_hand,
-                                Toast.LENGTH_LONG
-                            ).show()
+                                long = true
+                            )
                         },
                         onClick = {
                             if (censorAudio) {
                         viewModel.setCensorAudio(false)
-                        Toast.makeText(context, R.string.censor_audio_off, Toast.LENGTH_SHORT)
-                            .show()
+                        toaster.show(R.string.censor_audio_off)
                         return@combinedClickable
                     }
                     // The models are a third of a gigabyte and are not in the app, so the
@@ -970,15 +952,11 @@ fun VideoPage(
                                 censorDownload = (fraction * 100).toInt()
                             }
                             viewModel.setCensorAudio(true)
-                            Toast.makeText(
-                                context, R.string.censor_audio_on, Toast.LENGTH_LONG
-                            ).show()
+                            toaster.show(R.string.censor_audio_on, long = true)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Toast.makeText(
-                                context, R.string.censor_models_failed, Toast.LENGTH_LONG
-                            ).show()
+                            toaster.show(R.string.censor_models_failed, long = true)
                         } finally {
                             censorDownload = null
                         }
@@ -1201,7 +1179,7 @@ fun VideoPage(
                             downloading = false
                             exportProgress = null
                         }
-                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        toaster.show(message, long = true)
                     }
                 }
 
@@ -1214,7 +1192,7 @@ fun VideoPage(
                 ) {
                     val rawUrl = currentRawUrl ?: return@ActionButton
                     if (!InstagramSharing.isInstalled(context)) {
-                        Toast.makeText(context, R.string.instagram_missing, Toast.LENGTH_SHORT).show()
+                        toaster.show(R.string.instagram_missing)
                         return@ActionButton
                     }
                     sharingStory = true
@@ -1229,13 +1207,9 @@ fun VideoPage(
                         } catch (e: UnauthorizedException) {
                             viewModel.reportSessionLost()
                         } catch (e: VideoExporter.ExportFailedException) {
-                            Toast.makeText(
-                                context,
-                                R.string.export_failed,
-                                Toast.LENGTH_LONG
-                            ).show()
+                            toaster.show(R.string.export_failed, long = true)
                         } catch (e: Exception) {
-                            Toast.makeText(context, R.string.share_failed, Toast.LENGTH_SHORT).show()
+                            toaster.show(R.string.share_failed)
                         } finally {
                             sharingStory = false
                             exportProgress = null
@@ -1263,7 +1237,7 @@ fun VideoPage(
                 ) {
                     val rawUrl = currentRawUrl ?: return@ActionButton
                     if (!InstagramSharing.isInstalled(context)) {
-                        Toast.makeText(context, R.string.instagram_missing, Toast.LENGTH_SHORT).show()
+                        toaster.show(R.string.instagram_missing)
                         return@ActionButton
                     }
                     sharingReels = true
@@ -1303,8 +1277,7 @@ fun VideoPage(
                             // bile doğru diyor.
                             val inComposer = InstagramSharing.openReelComposer(context, file)
                             val opened = inComposer || InstagramSharing.openInstagram(context)
-                            Toast.makeText(
-                                context,
+                            toaster.show(
                                 when {
                                     !opened -> R.string.instagram_missing
                                     inComposer && hasCaption -> R.string.reels_composer_ready
@@ -1312,23 +1285,19 @@ fun VideoPage(
                                     hasCaption && saved -> R.string.reels_ready
                                     else -> R.string.reels_ready_no_caption
                                 },
-                                Toast.LENGTH_LONG
-                            ).show()
+                                long = true
+                            )
                         } catch (e: UnauthorizedException) {
                             viewModel.reportSessionLost()
                         } catch (e: VideoExporter.ExportFailedException) {
-                            Toast.makeText(
-                                context,
-                                R.string.export_failed,
-                                Toast.LENGTH_LONG
-                            ).show()
+                            toaster.show(R.string.export_failed, long = true)
                         } catch (e: CancellationException) {
                             // Sayfadan ayrılmak kapsamı iptal ediyor. Bu bir arıza değil,
                             // operatörün kendi kaydırması; "paylaşım başarısız" demek
                             // olmayan bir hatayı bildirmek olurdu.
                             throw e
                         } catch (e: Exception) {
-                            Toast.makeText(context, R.string.share_failed, Toast.LENGTH_SHORT).show()
+                            toaster.show(R.string.share_failed)
                         } finally {
                             sharingReels = false
                             captioningReels = false
@@ -1354,7 +1323,8 @@ fun VideoPage(
             conversation = conversation,
             rawMediaUrl = rawUrl,
             onSessionLost = viewModel::reportSessionLost,
-            onDismiss = { captionForUrl = null }
+            onDismiss = { captionForUrl = null },
+            toaster = toaster
         )
     }
 

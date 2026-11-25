@@ -275,8 +275,9 @@ struct GalleryView: View {
     }
 }
 
-/// A message over the video that takes itself away again — the Android build's toast, which iOS
-/// has no equivalent of.
+/// A message over the video that takes itself away again. Android twin: `ToastHost` in
+/// InAppToast.kt, which copies this look. Android draws its own for the same reason iOS has to:
+/// the system toast there carries the app's icon.
 struct ToastView: View {
 
     @Binding var message: String?

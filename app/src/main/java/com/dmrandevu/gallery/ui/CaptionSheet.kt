@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,7 +62,8 @@ fun CaptionSheet(
     conversation: Conversation,
     rawMediaUrl: String,
     onSessionLost: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    toaster: Toaster
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -109,183 +109,184 @@ fun CaptionSheet(
     LaunchedEffect(rawMediaUrl) { generate(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        // NEDEN ALTTA SABİT ŞERİT: büyük "Kopyala" düğmesi gelince "Reels olarak paylaş" ile
-        // "Kapat" sayfanın altına itildi. İçerik kendi içinde kayıyor, ikisi her zaman ekranda
-        // (iOS ikizi: CaptionSheetView.actionBar).
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                // Stays clear of the keyboard. Typing a long explanation used to grow the sheet
-                // until the buttons were under the keyboard with no way to reach them — the
-                // caption could be regenerated or shared only by deleting what had been typed.
-                .imePadding()
-        ) {
+        // Sayfa kendi penceresinde ve galerinin bildirimini örtüyor; hata cümlesi burada da görünsün.
+        Box {
+            // NEDEN ALTTA SABİT ŞERİT: büyük "Kopyala" düğmesi gelince "Reels olarak paylaş" ile
+            // "Kapat" sayfanın altına itildi. İçerik kendi içinde kayıyor, ikisi her zaman ekranda
+            // (iOS ikizi: CaptionSheetView.actionBar).
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 16.dp)
+                    .fillMaxWidth()
+                    // Stays clear of the keyboard. Typing a long explanation used to grow the sheet
+                    // until the buttons were under the keyboard with no way to reach them — the
+                    // caption could be regenerated or shared only by deleting what had been typed.
+                    .imePadding()
             ) {
-                Text(
-                    text = stringResource(R.string.caption_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 16.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.caption_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
 
-                when {
-                    generating -> Row(
-                        modifier = Modifier.padding(vertical = 24.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Text(
-                            text = stringResource(R.string.caption_generating),
-                            modifier = Modifier.padding(start = 12.dp)
-                        )
-                    }
-
-                    failed -> Column(modifier = Modifier.padding(vertical = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.caption_failed),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        failureReason?.let { reason ->
+                    when {
+                        generating -> Row(
+                            modifier = Modifier.padding(vertical = 24.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                             Text(
-                                text = reason,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp)
+                                text = stringResource(R.string.caption_generating),
+                                modifier = Modifier.padding(start = 12.dp)
+                            )
+                        }
+
+                        failed -> Column(modifier = Modifier.padding(vertical = 16.dp)) {
+                            Text(
+                                text = stringResource(R.string.caption_failed),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            failureReason?.let { reason ->
+                                Text(
+                                    text = reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                        }
+
+                        // No scroll of its own any more: the sheet itself scrolls, and a scrollable box
+                        // inside a scrollable column fights it for the drag. Capping the height instead
+                        // would clip a long caption with no way to read the rest.
+                        else -> Column {
+                            Text(
+                                text = caption.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            CopyCaptionButton(
+                                caption = caption,
+                                toaster = toaster,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp)
                             )
                         }
                     }
 
-                    // No scroll of its own any more: the sheet itself scrolls, and a scrollable box
-                    // inside a scrollable column fights it for the drag. Capping the height instead
-                    // would clip a long caption with no way to read the rest.
-                    else -> Column {
-                        Text(
-                            text = caption.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        CopyCaptionButton(
-                            caption = caption,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp)
-                        )
+                    OutlinedTextField(
+                        value = explanation,
+                        onValueChange = { explanation = it },
+                        label = { Text(stringResource(R.string.caption_explanation_hint)) },
+                        minLines = 2,
+                        // Capped, so a long explanation scrolls inside the box instead of pushing
+                        // everything below it off the screen.
+                        maxLines = 4,
+                        enabled = !generating,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp)
+                    )
+
+                    OutlinedButton(
+                        onClick = { scope.launch { generate(explanation.ifBlank { null }) } },
+                        enabled = !generating,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        Text(stringResource(R.string.caption_regenerate))
                     }
                 }
 
-                OutlinedTextField(
-                    value = explanation,
-                    onValueChange = { explanation = it },
-                    label = { Text(stringResource(R.string.caption_explanation_hint)) },
-                    minLines = 2,
-                    // Capped, so a long explanation scrolls inside the box instead of pushing
-                    // everything below it off the screen.
-                    maxLines = 4,
-                    enabled = !generating,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 16.dp)
-                )
-
-                OutlinedButton(
-                    onClick = { scope.launch { generate(explanation.ifBlank { null }) } },
-                    enabled = !generating,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 8.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.caption_regenerate))
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 8.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.close))
-                }
-                Button(
-                    onClick = {
-                        val text = caption ?: return@Button
-                        sharing = true
-                        scope.launch {
-                            try {
-                                // Read at click time rather than collected: the sheet has no view
-                                // model, and the toggles write through synchronously.
-                                val settings = ServiceLocator.settings
-                                val file = ServiceLocator.downloader.downloadForShare(
-                                    rawMediaUrl,
-                                    conversation.clientName,
-                                    ExportOptions(
-                                        blurFaces = settings.blurFaces,
-                                        blurPlates = settings.blurPlates,
-                                        fastPlates = settings.fastPlates,
-                                        watermark = settings.activeWatermark(),
-                                        subtitles = settings.activeSubtitles(),
-                                        speech = SpeechSource(rawMediaUrl, conversation.salonId),
-                                        censorAudio = settings.censorAudio,
-                                        censorInsults = settings.censorInsults,
-                                        // ELLE İŞARETLEME KİPİ DE GEÇİYOR. Atlandığında varsayılan
-                                        // false oluyordu: operatör "elle" kipini seçip küfürleri
-                                        // kendi işaretlediği hâlde bu sayfadan paylaştığında video
-                                        // baştan taranıyordu — iOS ikizi geçiriyordu, burası değil.
-                                        censorByHand = settings.censorByHand,
-                                        // The sheet has no view model, so the marks are read the
-                                        // same way the toggles are — straight from the store.
-                                        manualWindows = ServiceLocator.manualMarks.forMedia(
-                                            conversation.key,
-                                            conversation.urls.indexOf(rawMediaUrl).coerceAtLeast(0)
+                    OutlinedButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.close))
+                    }
+                    Button(
+                        onClick = {
+                            val text = caption ?: return@Button
+                            sharing = true
+                            scope.launch {
+                                try {
+                                    // Read at click time rather than collected: the sheet has no view
+                                    // model, and the toggles write through synchronously.
+                                    val settings = ServiceLocator.settings
+                                    val file = ServiceLocator.downloader.downloadForShare(
+                                        rawMediaUrl,
+                                        conversation.clientName,
+                                        ExportOptions(
+                                            blurFaces = settings.blurFaces,
+                                            blurPlates = settings.blurPlates,
+                                            fastPlates = settings.fastPlates,
+                                            watermark = settings.activeWatermark(),
+                                            subtitles = settings.activeSubtitles(),
+                                            speech = SpeechSource(rawMediaUrl, conversation.salonId),
+                                            censorAudio = settings.censorAudio,
+                                            censorInsults = settings.censorInsults,
+                                            // ELLE İŞARETLEME KİPİ DE GEÇİYOR. Atlandığında varsayılan
+                                            // false oluyordu: operatör "elle" kipini seçip küfürleri
+                                            // kendi işaretlediği hâlde bu sayfadan paylaştığında video
+                                            // baştan taranıyordu — iOS ikizi geçiriyordu, burası değil.
+                                            censorByHand = settings.censorByHand,
+                                            // The sheet has no view model, so the marks are read the
+                                            // same way the toggles are — straight from the store.
+                                            manualWindows = ServiceLocator.manualMarks.forMedia(
+                                                conversation.key,
+                                                conversation.urls.indexOf(rawMediaUrl).coerceAtLeast(0)
+                                            )
                                         )
-                                    )
-                                ) { shareProgress = it }
-                                // Instagram drops EXTRA_TEXT, so the caption travels via the clipboard —
-                                // the same trick the web gallery uses.
-                                copyToClipboard(context, text)
-                                Toast.makeText(context, R.string.caption_copied, Toast.LENGTH_LONG).show()
-                                shareVideo(context, file)
-                                onDismiss()
-                            } catch (e: UnauthorizedException) {
-                                onSessionLost()
-                                onDismiss()
-                            } catch (e: VideoExporter.ExportFailedException) {
-                                Toast.makeText(
-                                    context,
-                                    R.string.export_failed,
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } catch (e: Exception) {
-                                Toast.makeText(context, R.string.share_failed, Toast.LENGTH_SHORT).show()
-                            } finally {
-                                sharing = false
-                                shareProgress = null
+                                    ) { shareProgress = it }
+                                    // Instagram drops EXTRA_TEXT, so the caption travels via the clipboard —
+                                    // the same trick the web gallery uses.
+                                    copyToClipboard(context, text)
+                                    toaster.show(R.string.caption_copied, long = true)
+                                    shareVideo(context, file)
+                                    onDismiss()
+                                } catch (e: UnauthorizedException) {
+                                    onSessionLost()
+                                    onDismiss()
+                                } catch (e: VideoExporter.ExportFailedException) {
+                                    toaster.show(R.string.export_failed, long = true)
+                                } catch (e: Exception) {
+                                    toaster.show(R.string.share_failed)
+                                } finally {
+                                    sharing = false
+                                    shareProgress = null
+                                }
                             }
+                        },
+                        enabled = !generating && !sharing && caption != null,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (sharing) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = shareProgress
+                                    ?.let { stringResource(R.string.face_blur_progress, it) }
+                                    ?: stringResource(R.string.share_preparing),
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        } else {
+                            Text(stringResource(R.string.caption_share))
                         }
-                    },
-                    enabled = !generating && !sharing && caption != null,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (sharing) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text(
-                            text = shareProgress
-                                ?.let { stringResource(R.string.face_blur_progress, it) }
-                                ?: stringResource(R.string.share_preparing),
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    } else {
-                        Text(stringResource(R.string.caption_share))
                     }
                 }
             }
+            ToastHost(toaster, Modifier.matchParentSize())
         }
     }
 }
@@ -302,7 +303,7 @@ fun CaptionSheet(
  * düğmenin kendisi söylemeli.
  */
 @Composable
-private fun CopyCaptionButton(caption: String?, modifier: Modifier = Modifier) {
+private fun CopyCaptionButton(caption: String?, toaster: Toaster, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var justCopied by remember { mutableStateOf(false) }
     LaunchedEffect(justCopied) {
@@ -315,7 +316,7 @@ private fun CopyCaptionButton(caption: String?, modifier: Modifier = Modifier) {
         onClick = {
             caption?.let {
                 copyToClipboard(context, it)
-                Toast.makeText(context, R.string.caption_copied, Toast.LENGTH_SHORT).show()
+                toaster.show(R.string.caption_copied)
                 justCopied = true
             }
         },

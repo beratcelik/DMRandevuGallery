@@ -1,6 +1,5 @@
 package com.dmrandevu.gallery.ui
 
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import android.content.ContextWrapper
 import android.content.Context
@@ -69,6 +68,7 @@ fun GalleryScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val toaster = remember(context) { Toaster(context.resources) }
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val hasMore by viewModel.hasMore.collectAsStateWithLifecycle()
 
@@ -152,19 +152,16 @@ fun GalleryScreen(
                     onSessionLost()
                 }
 
-                is GalleryEvent.Toast ->
-                    Toast.makeText(context, event.messageRes, Toast.LENGTH_SHORT).show()
+                is GalleryEvent.Toast -> toaster.show(event.messageRes)
 
                 // Sunucunun KENDİ cümlesi. Karar verilir verilmez kart uçtuğu
                 // için, cevabı gösterecek bir düğme yüzeyi kalmıyor.
-                is GalleryEvent.ToastText ->
-                    Toast.makeText(context, event.text, Toast.LENGTH_LONG).show()
+                is GalleryEvent.ToastText -> toaster.show(event.text, long = true)
 
-                is GalleryEvent.ToastFormat -> Toast.makeText(
-                    context,
+                is GalleryEvent.ToastFormat -> toaster.show(
                     context.getString(event.messageRes, *event.args.toTypedArray()),
-                    Toast.LENGTH_LONG
-                ).show()
+                    long = true
+                )
             }
         }
     }
@@ -234,6 +231,7 @@ fun GalleryScreen(
                                     scope.launch { pagerState.animateScrollToPage(next) }
                                 }
                             },
+                            toaster = toaster,
                             modifier = Modifier.padding(padding)
                         )
                     }
@@ -277,6 +275,10 @@ fun GalleryScreen(
                     }
                 )
             }
+
+            // Bildirimler akışın ve tanıtımın üstünde (InAppToast.kt). Ayarlar kendi
+            // penceresinde açıldığı için onun üstüne çıkmıyor; oradan bildirim gelmiyor.
+            ToastHost(toaster, Modifier.padding(padding))
 
             if (viewModel.settingsOpen) {
                 SettingsSheet(
