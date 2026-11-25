@@ -27,16 +27,12 @@ enum CensorWindows {
             .filter { words.indices.contains($0) }
             .map { index -> (Int64, Int64) in
                 let word = words[index]
-                // Runs past where the word reportedly ends, by however much is still unaccounted
-                // for after the second pass has had its say.
-                //
-                // The first recognition pass runs early: measured against the same clip cut by
-                // hand, it places "Amına koydu mu" at 30.00-30.97 s where the words really are at
-                // 30.68-31.78 s. Ending the beep where the word reportedly ends stops in the
-                // middle of the swearing. When the second pass has placed the words properly the
-                // caller passes a small allowance instead; when it could not, this covers being
-                // most of a second out, because too much beep is a nuisance and too little leaves
-                // the swearing audible.
+                // Runs past where the word reportedly ends, by however much the timing source is
+                // known to miss. With whisper on the phone that was a lot: it put "Amına koydu mu"
+                // at 30.00-30.97 s where the words really are at 30.68-31.78 s, and ending the beep
+                // where the word reportedly ended stopped in the middle of the swearing.
+                // ``shiftAllowance`` was sized for that. Scribe's timings are good to a fraction
+                // of that, so the censor passes ``residualAllowance`` (see AudioCensor).
                 let end = word.endUs + shiftAllowanceUs
                 return (max(0, word.startUs - padUs), min(durationUs, end + padUs))
             }
@@ -57,7 +53,7 @@ enum CensorWindows {
         return merged
     }
 
-    /// What the window must cover when the second pass could not place the words.
+    /// How far past a word's reported end the beep may reach to find the word itself.
     ///
     /// Sized from the measured error — 680 to 810 ms on the operator's own clip — with enough
     /// margin that the end of a phrase, where the drift is largest, is still covered.
@@ -70,8 +66,8 @@ enum CensorWindows {
     /// Scribe times. 200 ms covers it; the tail is ``residualAllowance`` on top.
     static let speechPad: Int64 = 200_000
 
-    /// And what is left once the words *have* been placed: the residual of that measurement,
-    /// plus a little for the word boundary.
+    /// What is left to cover when the timings are good (Scribe's): their residual error, a frame
+    /// or two either way, plus a little for the word boundary.
     static let residualAllowance: Int64 = 350_000
 
     /// How far either side of the word the beep reaches, for the leading consonant that starts
