@@ -20,6 +20,17 @@ class SlotTable(val size: Int) {
      */
     private val usesGl = BooleanArray(size)
 
+    /**
+     * Whether a slot's player has been prepared at least once since it was built.
+     *
+     * NEDEN: ExoPlayer video efektlerini yalnızca HİÇ hazırlanmamış bir oynatıcıda kuruyor. Önce
+     * efektsiz hazırlanmış bir oynatıcıya setVideoEffects verip yeniden hazırlamak hata vermiyor,
+     * ama efekt hattı hiç kurulmuyor: filigranın çizim katmanı bir kez bile çağrılmadı (cihazda
+     * günlükle görüldü). Sonraki video hep filigransız önceden yüklendiği için, filigran yalnızca
+     * uygulama açılınca gelen ilk videoda görünüyordu; ayardan sonradan açmak da hiç göstermiyordu.
+     */
+    private val prepared = BooleanArray(size)
+
     private var clock = 0L
 
     fun keyAt(index: Int): String? = keys[index]
@@ -30,9 +41,28 @@ class SlotTable(val size: Int) {
         usesGl[index] = true
     }
 
-    /** For a slot whose player has been replaced: the new one has not touched the pipeline. */
-    fun clearUsesGl(index: Int) {
+    fun markPrepared(index: Int) {
+        prepared[index] = true
+    }
+
+    /**
+     * Whether slot [index]'s player has to be swapped for a new one before it loads, when that
+     * load [wantsEffects].
+     *
+     * Always once it has run the GL pipeline (see PlayerManager.load for why). And when effects
+     * are wanted on a player that has already been prepared without them, because they would be
+     * ignored there; see [prepared].
+     */
+    fun needsNewPlayer(index: Int, wantsEffects: Boolean): Boolean =
+        usesGl[index] || (wantsEffects && prepared[index])
+
+    /**
+     * For a slot whose player has been replaced: the new one has neither touched the pipeline
+     * nor been prepared.
+     */
+    fun playerReplaced(index: Int) {
         usesGl[index] = false
+        prepared[index] = false
     }
 
     fun setUrl(index: Int, url: String?) {

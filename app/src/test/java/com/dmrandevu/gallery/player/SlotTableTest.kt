@@ -93,6 +93,33 @@ class SlotTableTest {
     }
 
     @Test
+    fun `a player prepared without effects is replaced before it is given them`() {
+        val a = table.claim("a")
+        // Never prepared: the watermark can go straight onto it.
+        assertFalse(table.needsNewPlayer(a, wantsEffects = true))
+        // Prepared plain, as every pre-buffered player is. Effects set on it now would be ignored
+        // without an error, which is how the watermark went missing from every video but the first.
+        table.markPrepared(a)
+        assertTrue(table.needsNewPlayer(a, wantsEffects = true))
+        // Nothing to add, so nothing to replace.
+        assertFalse(table.needsNewPlayer(a, wantsEffects = false))
+        table.playerReplaced(a)
+        assertFalse(table.needsNewPlayer(a, wantsEffects = true))
+    }
+
+    @Test
+    fun `a player that has run the pipeline is replaced whatever comes next`() {
+        val a = table.claim("a")
+        table.markPrepared(a)
+        table.markUsesGl(a)
+        assertTrue(table.needsNewPlayer(a, wantsEffects = false))
+        assertTrue(table.needsNewPlayer(a, wantsEffects = true))
+        table.playerReplaced(a)
+        assertFalse(table.usesGlAt(a))
+        assertFalse(table.needsNewPlayer(a, wantsEffects = false))
+    }
+
+    @Test
     fun `touching keeps a slot from being the next evicted`() {
         val a = table.claim("a")
         val b = table.claim("b")

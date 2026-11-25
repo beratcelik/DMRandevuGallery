@@ -217,7 +217,13 @@ class PlayerManager(
         // black for every video it was given, with no error, and each surface change after it
         // froze the UI for the two-second detach timeout. One at a time the pool went black,
         // until a restart built new players. A fresh player has no previous stream to wait for.
-        if (slots.usesGlAt(index)) player = replacePlayer(index)
+        //
+        // NOR DOES ONE PREPARED WITHOUT EFFECTS TAKE THEM LATER: it is replaced too, or the
+        // watermark is silently missing (see SlotTable.prepared). That is every pre-buffered
+        // video, so with the watermark on the pre-buffer only saves the first frame's wait.
+        if (slots.needsNewPlayer(index, wantsEffects = watermark != null)) {
+            player = replacePlayer(index)
+        }
 
         // Only ever called when there is something to say. The first call is what commits this
         // player to the GL pipeline, so a slot that has never carried a watermark is left on the
@@ -236,6 +242,7 @@ class PlayerManager(
         // hold at prepare().
         player.setMediaItem(MediaItem.fromUri(url), resumeAt)
         player.prepare()
+        slots.markPrepared(index)
         slots.setUrl(index, url)
         slotWatermark[index] = watermark
     }
@@ -315,7 +322,7 @@ class PlayerManager(
         Log.i(TAG, "slot $index: player replaced, release took ${SystemClock.elapsedRealtime() - startedAt} ms")
         val fresh = newPlayer()
         players[index] = fresh
-        slots.clearUsesGl(index)
+        slots.playerReplaced(index)
         slotWatermark[index] = null
         generation++
         return fresh
