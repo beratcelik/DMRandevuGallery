@@ -68,11 +68,24 @@ fun SubtitlePlaybackOverlay(
                         val p = player() ?: return@withFrameNanos
                         timeUs = p.currentPosition * 1_000
                         val size = p.videoSize
+                        val format = p.videoFormat
                         // Ekranda dik durduğu hâliyle: döndürülmüş bir video yan yatık kodlanmış olabilir.
-                        val turned = size.unappliedRotationDegrees % 180 != 0
-                        val w = (size.width * size.pixelWidthHeightRatio).roundToInt()
-                        videoWidth = if (turned) size.height else w
-                        videoHeight = if (turned) w else size.height
+                        //
+                        // NEDEN BİÇİME DÜŞÜYOR: filigran açıkken oynatıcı efekt hattından geçiyor ve
+                        // videoSize hiç gelmiyor (0x0). Boyut bilinmeyince altyazı hiç çizilmiyordu;
+                        // filigranı açık olan herkes için canlı altyazı yoktu. Biçim, kaynağın kendi
+                        // eni, boyu ve dönüşü; hattan bağımsız.
+                        if (size.width > 0 && size.height > 0) {
+                            val turned = size.unappliedRotationDegrees % 180 != 0
+                            val w = (size.width * size.pixelWidthHeightRatio).roundToInt()
+                            videoWidth = if (turned) size.height else w
+                            videoHeight = if (turned) w else size.height
+                        } else if (format != null && format.width > 0 && format.height > 0) {
+                            val turned = format.rotationDegrees % 180 != 0
+                            val w = (format.width * format.pixelWidthHeightRatio).roundToInt()
+                            videoWidth = if (turned) format.height else w
+                            videoHeight = if (turned) w else format.height
+                        }
                     }
                 }
             }
