@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family:"Bricolage"; font-weight:200 800; src:url(fonts/bricolage-grotesque-latin-ext-var.woff2) format("woff2"); unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1E00-1EFF,U+2C60-2C7F,U+A720-A7FF; }
+  @font-face { font-family:"Bricolage"; font-weight:200 800; src:url(fonts/bricolage-grotesque-latin-var.woff2) format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212; }
+  @font-face { font-family:"Serif"; font-style:italic; src:url(fonts/instrument-serif-latin-ext-italic.woff2) format("woff2"); unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1E00-1EFF,U+2C60-2C7F,U+A720-A7FF; }
+  @font-face { font-family:"Serif"; font-style:italic; src:url(fonts/instrument-serif-latin-italic.woff2) format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212; }
+  @font-face { font-family:"Mono"; src:url(fonts/jetbrains-mono-latin-500.woff2) format("woff2"); }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { width:1024px; height:500px; overflow:hidden; background:radial-gradient(120% 90% at 80% 20%, #1D1C22 0%, #0B0B0D 60%); color:#fff; position:relative; }
+  #ring { position:absolute; width:620px; height:620px; left:560px; top:-60px; }
+  .copy { position:absolute; left:64px; top:70px; width:520px; }
+  .brand { display:flex; align-items:center; gap:12px; font:700 22px "Bricolage"; letter-spacing:-.02em; }
+  h1 { margin-top:34px; font:780 64px/.95 "Bricolage"; letter-spacing:-.045em; }
+  h1 em { font:400 72px/.9 "Serif"; font-style:italic; color:#FFD400; letter-spacing:-.01em; }
+  .tags { margin-top:28px; font:500 13px "Mono"; letter-spacing:.1em; color:#9E9EA8; }
+  .card { position:absolute; width:150px; aspect-ratio:9/16; border-radius:18px; overflow:hidden; box-shadow:0 30px 50px -20px rgba(0,0,0,.7); border:3px solid #1E1E23; }
+  .card img { width:100%; height:100%; object-fit:cover; display:block; }
+  .c1 { left:600px; top:110px; transform:rotate(-8deg); }
+  .c2 { left:740px; top:60px; transform:rotate(2deg); z-index:2; width:170px; }
+  .c3 { left:880px; top:120px; transform:rotate(9deg); }
+</style>
+</head>
+<body>
+<canvas id="ring" width="620" height="620"></canvas>
+<div class="copy">
+  <div class="brand"><svg width="40" height="40" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#3D5AFE"/><path d="M30 34h48a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H50l-14 11 3-11h-9a8 8 0 0 1-8-8V42a8 8 0 0 1 8-8z" fill="#fff"/><path d="M49 44v18l15-9z" fill="#3D5AFE"/></svg>Cheto Gallery</div>
+  <h1>DM’den gelen videolar, <em>yayına hazır.</em></h1>
+  <div class="tags">YÜZ · PLAKA · ALTYAZI · BİP · FİLİGRAN</div>
+</div>
+<div class="card c1"><img src="face-split.jpg"></div>
+<div class="card c2"><img src="sub-frame.jpg"></div>
+<div class="card c3"><img src="wm-frame.jpg"></div>
+<script>
+const r = document.getElementById('ring'), x = r.getContext('2d'), S = 620, cx = S / 2, R = S * .4, step = S / 90;
+for (let yy = 0; yy < S; yy += step) for (let xx = 0; xx < S; xx += step) {
+  const dx = xx - cx, dy = yy - cx, dd = Math.sqrt(dx * dx + dy * dy), band = 1 - Math.abs(dd - R) / (S * .085);
+  if (band <= 0) continue;
+  const glow = .5 + .5 * Math.cos(Math.atan2(dy, dx) - .9), rad = step * .42 * band * (.25 + .75 * glow);
+  if (rad < .35) continue;
+  x.fillStyle = 'rgba(255,' + Math.round(90 + 120 * glow) + ',' + Math.round(54 + 20 * glow) + ',' + (.2 + .8 * glow * band).toFixed(3) + ')';
+  x.beginPath(); x.arc(xx, yy, rad, 0, 6.2832); x.fill();
+}
+</script>
+</body>
+</html>

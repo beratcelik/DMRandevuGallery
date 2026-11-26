@@ -423,6 +423,17 @@ window and not outside, and that a clip with speech but no swearing is left comp
 `SubtitleExportTest` swaps the server for a fixed word list and checks the subtitles are in the
 picture where `SubtitleLayout` says, and that "kelime kelime" paints the word being said yellow.
 
+`LandingClipsExport` is not a check but the source of gallery.cheto.ai's demonstrations: it runs
+the five stock clips (`/data/local/tmp/landing/`, see the class comment) through the real export, one
+filter each, and leaves the results in the app's own folder to pull. The page and the store images
+show those files, so what they promise is what the app does. Run it one method at a time on an
+emulator with room to spare; on a 2 GB emulator the first run after an install sometimes loses the
+process.
+
+`StoreScreenshots` (iOS UI test, iPhone 17 Pro Max) takes the app screens for the store images from
+the review demo account by taps alone. It moves once, from "1/2" to "2/2" of the same follower, and
+stops if the follower changes. The images themselves are in `store/` (see the two `LISTING.md`).
+
 An export test that fails with "Export produced no file" on the emulator is usually the emulator's
 disk: under about 500 MB free, Android empties apps' cache directories, and that is where exports
 are written. Free some room before suspecting the code.

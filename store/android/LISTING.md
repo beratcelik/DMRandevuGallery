@@ -32,11 +32,21 @@ Abonelik iptal edilmedikçe otomatik yenilenir; Google Play > Ödemeler ve abone
 | --- | --- |
 | App icon, 512×512 | `icon-512.png` |
 | Feature graphic, 1024×500 | `feature-graphic-1024x500.png` |
-| Phone screenshots (2–8, 1080×2160) | `screenshots/*.png` |
+| Phone screenshots (8, 1080×2160) | `screenshots/01-akis.jpg` … `08-kanallar.jpg`, in that order |
 
-The screenshots are real app screens taken on an emulator against a local stand-in server with
-generated demo videos and made-up customer names. **No customer data is in them** — keep it that
-way when they are redone.
+The screenshots (2026-11-26) are the same eight frames as the App Store set (`../ios/screenshots/`),
+laid out for 2:1, and the feature graphic is in the same style as gallery.cheto.ai. Each frame
+is either a real app screen or a real export, never a mock-up:
+
+- app screens (feed, subtitles while playing, watermark preview, caption sheet, Settings) from
+  the review demo account, taken by the `StoreScreenshots` UI test;
+- the face, plate and beep frames are the app's own exports of stock clips (`LandingClipsExport`),
+  shown as an exported video, before and after.
+
+Everything in them is stock footage, voice-over and made-up names. **No customer data is in them**
+— keep it that way when they are redone. The layout is `../frames/store.html?i=1…8` rendered with
+headless Chrome at the target size (`../frames/feature.html` at 1024×500); it reads the fonts from
+the server repo's `public/fonts` and the inputs listed at the top of `../ios/LISTING.md`.
 
 ## Play Console checklist (internal testing)
 

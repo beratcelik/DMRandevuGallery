@@ -70,11 +70,32 @@ The one required slot is **iPhone with Dynamic Island (medium display)**: 6.1" o
 1179×2556 or 1206×2622, 3 to 10 of them. App Store Connect uses that set for every other iPhone
 size. (The 6.9" slot is optional now.)
 
-Four were uploaded on 2026-10-28: feed, watermark, caption and tour. `AppStoreScreenshots` in the
-UI tests took them in the iPhone 17 Pro Max simulator, signed in to the review demo account. They
-were shot at 1320×2868 and scaled with `sips -z 2622 1206` (the aspect ratios differ by under 0.1%).
-They show copied real `trafik_cezasi` videos under demo names, so **they are not in the
-repository**. Before reusing a frame, check that no plate or face is readable in it.
+The set to upload (2026-11-26) is in this repository, eight frames in order:
+
+- `screenshots/6.3/01-akis.jpg` … `08-kanallar.jpg`, 1206×2622, for the required slot;
+- `screenshots/6.9/…`, 1320×2868, the same frames for the optional 6.9" slot.
+
+They replace the four uploaded on 2026-10-28, which showed copied real `trafik_cezasi` videos and
+were never in the repository. These are all stock footage, voice-over and made-up demo names, so
+they can be. Each frame is a real app screen or a real export, never a mock-up:
+
+| # | Frame | Source |
+| --- | --- | --- |
+| 1 | Akış | app screen, demo account, first video (`StoreScreenshots`) |
+| 2 | Yüz | the app's export of a stock street clip, before/after (`LandingClipsExport`) |
+| 3 | Plaka | the app's export of a stock traffic clip, before/after |
+| 4 | Altyazı | app screen, subtitles while playing |
+| 5 | Küfür bipi | the app's export with the beep, plus the measured beep window |
+| 6 | Filigran | app screen, watermark preview |
+| 7 | Haber metni | app screen, a caption the server really wrote for a demo dash-cam clip |
+| 8 | Kanallar | app screen, Settings |
+
+To redo them: run `StoreScreenshots` in the iPhone 17 Pro Max simulator (status bar overridden to
+9:41) and `LandingClipsExport` on an emulator, put the screens and stills next to
+`../frames/store.html` under the names it reads (`app-feed.png`, `app-subtitles.png`,
+`app-watermark.png`, `app-caption.png`, `app-settings.png`, `face-split.jpg`, `plate-split.jpg`,
+`censor-after.jpg`), render `store.html?i=1…8` with headless Chrome at 1320×2868 and scale to
+1206×2622 with `sips -z 2622 1206`.
 
 ## App Privacy (App Store Connect → App Privacy)
 
