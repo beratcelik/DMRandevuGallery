@@ -75,6 +75,11 @@ struct VideoPageView: View {
     @State private var subtitleWords: [TimedWord]?
     @State private var subtitleFailed = false
     @State private var subtitleAttempt = 0
+    // Konuşma, 5. saniyede (SpeechPrefetch): oynatılarak geçen süre, istendi mi, altyazıyı bu
+    // videoda operatörün kendisi mi açtı (o beklemiyor).
+    @State private var watchedMS: Int64 = 0
+    @State private var speechAsked = false
+    @State private var subtitlesAskedHere = false
     /// True only while the server is being asked for a fresh link.
     @State private var refreshing = false
     /// Where the video was when the mark button went down, or nil when nothing is being marked.
@@ -241,8 +246,10 @@ struct VideoPageView: View {
         .task(id: TaskKey(active: isActivePage, url: currentProxyURL)) { await pollPosition() }
         .task(id: controlsToken) { await hideControlsLater() }
         .task(id: SubtitleKey(
-            active: isActivePage, on: model.subtitles, url: currentRawURL, attempt: subtitleAttempt
+            active: isActivePage, on: model.subtitles, url: currentRawURL, attempt: subtitleAttempt,
+            asked: speechAsked || subtitlesAskedHere
         )) { await loadSubtitles() }
+        .task(id: SpeechKey(active: isActivePage, paused: paused, url: currentRawURL)) { await countWatchedTime() }
         .onChange(of: insideMark) { _, inside in
             playerManager.setDucked(key: page.id, ducked: inside)
             if inside { beeps.start() } else { beeps.stop() }
@@ -724,6 +731,8 @@ struct VideoPageView: View {
             subtitleWords = cached
             return
         }
+        // Kendiliğinden ancak 5. saniyede; altyazıyı bu videoda açan beklemiyor.
+        guard speechAsked || subtitlesAskedHere else { return }
         subtitleFailed = false
         do {
             subtitleWords = try await ServiceLocator.transcripts.words(mediaURL: raw, salonId: conversation.salonId)
@@ -754,6 +763,36 @@ struct VideoPageView: View {
         var on: Bool
         var url: String?
         var attempt: Int
+        var asked: Bool
+    }
+
+    // MARK: - Konuşma, 5. saniyede
+
+    /// Videonun konuşması kendiliğinden ancak 5 saniye izlendikten sonra isteniyor (``SpeechPrefetch``):
+    /// operatör ilk üç saniyede karar veriyor, iki saniye de harekete geçme payı. O anda konuşma
+    /// ElevenLabs'e gidiyor ve caption arkada yazılıyor (``Captions``); altyazı da caption da
+    /// açıldığında hazır. İkinci istek gitmiyor: ikisi de aynı videonun işini paylaşıyor.
+    private func countWatchedTime() async {
+        guard let raw = currentRawURL else { return }
+        while isActivePage && !paused && !speechAsked && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(Self.speechTickMS))
+            if let player = playerManager.playerHolding(page.id), player.timeControlStatus == .playing {
+                watchedMS += Int64(Self.speechTickMS)
+            }
+            if SpeechPrefetch.due(watchedMS: watchedMS, asked: speechAsked) {
+                speechAsked = true
+                print("GalleryTranscribe: prefetching speech and caption for \(page.id) at \(watchedMS) ms")
+                await ServiceLocator.captions.prefetch(
+                    salonId: conversation.salonId, clientId: conversation.clientId, mediaURL: raw
+                )
+            }
+        }
+    }
+
+    private struct SpeechKey: Equatable {
+        var active: Bool
+        var paused: Bool
+        var url: String?
     }
 
     /// Filtre rayı: sağ kenarda dikey sütun.
@@ -823,6 +862,8 @@ struct VideoPageView: View {
                 icon: model.subtitles ? "captions.bubble.fill" : "captions.bubble",
                 on: model.subtitles
             ) {
+                // Bu videoda açan beklemesin: konuşma 5. saniyeyi beklemeden isteniyor.
+                if !model.subtitles { subtitlesAskedHere = true }
                 model.setSubtitles(!model.subtitles)
                 model.toast = model.subtitles ? Strings.subtitlesOn : Strings.subtitlesOff
             }
@@ -1340,10 +1381,11 @@ struct VideoPageView: View {
     /// Paylaşımın kendisi caption'sız bilerek sürüyor, video zaten kaydedilmiş oluyor.
     private func captionOrNil(_ rawURL: String) async throws -> String? {
         do {
-            return try await repository.generateCaption(
+            // Arkada yazılmışsa (5. saniye) hemen; videodaki konuşmayla birlikte.
+            return try await ServiceLocator.captions.caption(
                 salonId: conversation.salonId,
                 clientId: conversation.clientId,
-                rawMediaURL: rawURL
+                mediaURL: rawURL
             )
         } catch is UnauthorizedError {
             throw UnauthorizedError()
@@ -1379,6 +1421,8 @@ struct VideoPageView: View {
 
     /// How often the player is asked where it has got to.
     private static let positionPollMS = 120
+    /// İzlenen sürenin sayıldığı adım (SpeechPrefetch'in 5 saniyesi için).
+    private static let speechTickMS = 250
 
     /// Past this, a press is a hold rather than a tap.
     private static let holdThreshold: Double = 0.25

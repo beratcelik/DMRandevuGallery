@@ -16,6 +16,7 @@ import com.dmrandevu.gallery.media.censor.AudioCensor
 import com.dmrandevu.gallery.media.censor.CensorModels
 import com.dmrandevu.gallery.media.censor.ManualMarks
 import com.dmrandevu.gallery.media.speech.Transcriber
+import com.dmrandevu.gallery.media.speech.Captions
 import com.dmrandevu.gallery.media.speech.Transcripts
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -65,6 +66,10 @@ object ServiceLocator {
 
     /** Videoların konuşması (altyazı, küfür filtresi); oynatma ve dışa aktarma aynı önbelleği kullanıyor. */
     lateinit var transcripts: Transcripts
+        private set
+
+    /** Videoların caption'ı, konuşmasıyla birlikte; oynatmanın 5. saniyesinde arkada yazılıyor. */
+    lateinit var captions: Captions
         private set
 
     /** Stretches the operator marked by hand, for clips the recognizer cannot place. */
@@ -120,6 +125,7 @@ object ServiceLocator {
         censorModels = CensorModels(appContext, client)
         manualMarks = ManualMarks(prefs)
         transcripts = Transcripts(appContext, repository, client)
+        captions = Captions(repository, transcripts)
         exporter = VideoExporter(
             appContext,
             AudioCensor(appContext, censorModels),

@@ -88,6 +88,7 @@ import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.media.censor.BeepPlayer
 import com.dmrandevu.gallery.media.censor.CensorWindow
 import com.dmrandevu.gallery.media.censor.ProfanityLexicon
+import com.dmrandevu.gallery.media.speech.SpeechPrefetch
 import com.dmrandevu.gallery.media.subtitle.SubtitleCues
 import com.dmrandevu.gallery.ServiceLocator
 import com.dmrandevu.gallery.data.ChatChannel
@@ -306,9 +307,32 @@ fun VideoPage(
     }
     var subtitleFailed by remember(page.id) { mutableStateOf(false) }
     var subtitleAttempt by remember(page.id) { mutableIntStateOf(0) }
-    LaunchedEffect(page.id, subtitles, isActivePage, subtitleAttempt) {
+    // ─── KONUŞMA, 5. SANİYEDE ────────────────────────────────────────────────
+    //
+    // Videonun konuşması kendiliğinden ancak 5 saniye izlendikten sonra isteniyor (SpeechPrefetch):
+    // operatör ilk üç saniyede karar veriyor, iki saniye de harekete geçme payı. O anda konuşma
+    // ElevenLabs'e gidiyor ve caption arkada yazılıyor (Captions); altyazı da caption da açıldığında
+    // hazır. Altyazıyı bu videoda kendisi açan operatör beklemiyor.
+    var watchedMs by remember(page.id) { mutableLongStateOf(0L) }
+    // İkinci istek gitmiyor: Transcripts ile Captions aynı videonun işini paylaşıyor.
+    var speechAsked by remember(page.id) { mutableStateOf(false) }
+    var subtitlesAskedHere by remember(page.id) { mutableStateOf(false) }
+    LaunchedEffect(page.id, isActivePage, paused) {
+        val raw = currentRawUrl ?: return@LaunchedEffect
+        while (isActivePage && !paused && !speechAsked) {
+            delay(SPEECH_TICK_MS)
+            if (playerManager.playerHolding(page.id)?.isPlaying == true) watchedMs += SPEECH_TICK_MS
+            if (SpeechPrefetch.due(watchedMs, speechAsked)) {
+                speechAsked = true
+                Log.i("GalleryTranscribe", "prefetching speech and caption for ${page.id} at ${watchedMs} ms")
+                ServiceLocator.captions.prefetch(conversation.salonId, conversation.clientId, raw)
+            }
+        }
+    }
+    LaunchedEffect(page.id, subtitles, isActivePage, subtitleAttempt, speechAsked, subtitlesAskedHere) {
         val raw = currentRawUrl
         if (!subtitles || !isActivePage || raw == null || subtitleWords != null) return@LaunchedEffect
+        if (!speechAsked && !subtitlesAskedHere) return@LaunchedEffect
         subtitleFailed = false
         try {
             val words = ServiceLocator.transcripts.words(raw, conversation.salonId)
@@ -916,6 +940,8 @@ fun VideoPage(
             IconButton(
                 modifier = Modifier.size(FILTER_TOGGLE),
                 onClick = {
+                    // Bu videoda açan beklemesin: konuşma 5. saniyeyi beklemeden isteniyor.
+                    if (!subtitles) subtitlesAskedHere = true
                     viewModel.setSubtitles(!subtitles)
                     toaster.show(if (subtitles) R.string.subtitles_off else R.string.subtitles_on)
                 }
@@ -1450,6 +1476,9 @@ private const val CONTROLS_LINGER_MS = 3_000L
 /** How often the player is asked where it has got to. */
 private const val POSITION_POLL_MS = 120L
 
+/** İzlenen sürenin sayıldığı adım (SpeechPrefetch'in 5 saniyesi için). */
+private const val SPEECH_TICK_MS = 250L
+
 /** Past this, a press is a hold rather than a tap. */
 private const val HOLD_THRESHOLD_MS = 250L
 
@@ -1530,15 +1559,12 @@ private val CARD_SPRING = spring<Float>(dampingRatio = 0.55f, stiffness = 380f)
  * kaydedilmiş oluyor — ama sebebin logcat'te bir izi kalıyor.
  */
 private suspend fun captionOrNull(
-    repository: GalleryRepository,
+    @Suppress("UNUSED_PARAMETER") repository: GalleryRepository,
     conversation: Conversation,
     rawUrl: String
 ): String? = try {
-    repository.generateCaption(
-        salonId = conversation.salonId,
-        clientId = conversation.clientId,
-        rawMediaUrl = rawUrl
-    )
+    // Arkada yazılmışsa (5. saniye) hemen; videodaki konuşmayla birlikte.
+    ServiceLocator.captions.caption(conversation.salonId, conversation.clientId, rawUrl)
 } catch (e: UnauthorizedException) {
     throw e
 } catch (e: CancellationException) {

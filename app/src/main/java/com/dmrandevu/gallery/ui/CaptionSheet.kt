@@ -85,12 +85,15 @@ fun CaptionSheet(
         failed = false
         failureReason = null
         try {
-            caption = repository.generateCaption(
-                salonId = conversation.salonId,
-                clientId = conversation.clientId,
-                rawMediaUrl = rawMediaUrl,
-                manualExplanation = manualExplanation
-            )
+            // Açıklamasız olan çoğu zaman oynatmanın 5. saniyesinde arkada yazılmış oluyor (Captions);
+            // hazırsa hemen, yoldaysa onu bekleyerek geliyor. İkisinde de videodaki konuşma dahil.
+            caption = if (manualExplanation == null) {
+                ServiceLocator.captions.caption(conversation.salonId, conversation.clientId, rawMediaUrl)
+            } else {
+                ServiceLocator.captions.withExplanation(
+                    conversation.salonId, conversation.clientId, rawMediaUrl, manualExplanation
+                )
+            }
         } catch (e: UnauthorizedException) {
             onSessionLost()
             onDismiss()

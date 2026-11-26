@@ -158,18 +158,23 @@ class GalleryRepository(
         }
     }
 
-    /** OpenAI-backed caption; slow enough (10-30s) to need its own read timeout. */
+    /**
+     * OpenAI-backed caption; slow enough (10-30s) to need its own read timeout. [transcript] is the
+     * video's own speech, already transcribed for subtitles (see `Captions`).
+     */
     suspend fun generateCaption(
         salonId: String,
         clientId: String,
         rawMediaUrl: String,
-        manualExplanation: String? = null
+        manualExplanation: String? = null,
+        transcript: String? = null
     ): String = withContext(Dispatchers.IO) {
         val payload = JSONObject().apply {
             put("salonId", salonId)
             put("clientId", clientId)
             put("mediaUrl", rawMediaUrl)
             if (!manualExplanation.isNullOrBlank()) put("manualExplanation", manualExplanation)
+            if (!transcript.isNullOrBlank()) put("transcript", transcript)
         }
         val request = Request.Builder()
             .url("$base/admin/generate-caption")

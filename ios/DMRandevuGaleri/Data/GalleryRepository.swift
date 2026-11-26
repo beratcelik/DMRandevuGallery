@@ -166,11 +166,13 @@ final class GalleryRepository {
     }
 
     /// OpenAI-backed caption; slow enough (10-30 s) to need its own read timeout.
+    /// `transcript`: videodaki konuşma, altyazı için zaten yazıya dökülmüş hâli (bkz. ``Captions``).
     func generateCaption(
         salonId: String,
         clientId: String,
         rawMediaURL: String,
-        manualExplanation: String? = nil
+        manualExplanation: String? = nil,
+        transcript: String? = nil
     ) async throws -> String {
         var payload: [String: String] = [
             "salonId": salonId,
@@ -179,6 +181,9 @@ final class GalleryRepository {
         ]
         if let manualExplanation, !manualExplanation.trimmingCharacters(in: .whitespaces).isEmpty {
             payload["manualExplanation"] = manualExplanation
+        }
+        if let transcript, !transcript.trimmingCharacters(in: .whitespaces).isEmpty {
+            payload["transcript"] = transcript
         }
 
         var request = URLRequest(url: try require(endpoint("/admin/generate-caption")))

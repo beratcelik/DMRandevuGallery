@@ -20,6 +20,8 @@ enum ServiceLocator {
 
     /// Videoların konuşması (altyazı, küfür filtresi); oynatma ve dışa aktarma aynı önbelleği kullanıyor.
     private(set) static var transcripts: Transcripts!
+    /// Videoların caption'ı, konuşmasıyla birlikte; oynatmanın 5. saniyesinde arkada yazılıyor.
+    private(set) static var captions: Captions!
 
     private(set) static var exporter: VideoExporter!
     private(set) static var downloader: Downloader!
@@ -48,6 +50,7 @@ enum ServiceLocator {
         account = AccountSession(repository: repository, session: sessionStore, settings: settings)
         ihbarRepository = IhbarRepository(session: session, settings: settings)
         transcripts = Transcripts(repository: repository, session: session)
+        captions = Captions(repository: repository, transcripts: transcripts)
         // Oynatırken alınmışsa önbellekten, yoksa dışa aktarılan videonun kendi sesinden.
         exporter = VideoExporter(audioCensor: AudioCensor(), transcriber: transcripts)
         // Eski sürümlerin küfür filtresi için indirdiği konuşma modelleri artık kullanılmıyor.

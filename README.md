@@ -343,11 +343,23 @@ How it works, and why:
   including one both whisper models missed — and times every word itself. Without the key it falls
   back to OpenAI `whisper-1` (the one OpenAI model with word timings, announced to shut down on
   2027-02-26). The code is `src/api/speechTranscription.js` in the DMRandevu server.
-- **One transcript per video, shared.** `Transcripts` keeps the words by the video's URL: opening a
-  video starts the request, the export waits for the same one or takes the finished result, so the
-  operator never waits twice and the server never pays twice. A failed request is not kept; the
-  "Altyazı alınamadı" note on the video retries on tap. The request outlives a swipe away, so coming
-  back finds the subtitles ready.
+- **One transcript per video, shared.** `Transcripts` keeps the words by the video's URL: the
+  export waits for the same request or takes the finished result, so the operator never waits twice
+  and the server never pays twice. A failed request is not kept; the "Altyazı alınamadı" note on the
+  video retries on tap. The request outlives a swipe away, so coming back finds the subtitles ready.
+- **Asked for at the fifth second, once.** A video's speech is requested by itself only after it has
+  played for 5 seconds (`SpeechPrefetch`, paused time not counted): the operator decides in the first
+  three seconds whether a video is worth sharing, and two more are the time to act. Asking the moment
+  a video appears paid ElevenLabs (and the caption model) for every video swiped past in two
+  seconds. Anything the operator asks for directly does not wait: turning subtitles on for that
+  video, opening the caption sheet, downloading or sharing.
+- **The caption hears the video too.** At the same fifth second the caption is written in the
+  background (`Captions`), and `POST /admin/generate-caption` carries the transcript next to the
+  follower's message: people in the video often say what happened while the message only says
+  "look at this car". When the sheet opens the caption is usually there already; if not, it waits for
+  the same request. A caption regenerated with the operator's own sentence is never cached and also
+  gets the speech. A failed transcription does not stop the caption; it is then written from the
+  message alone.
 - **Playback draws, export burns, same pixels.** While playing, the subtitle is drawn over the
   player by `SubtitleRenderer` at the video's own size and placed by `SubtitleLayout` inside the
   video's on-screen rectangle; the export burns the same image at the same place. It is drawn over

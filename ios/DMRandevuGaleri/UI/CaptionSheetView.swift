@@ -164,12 +164,22 @@ struct CaptionSheetView: View {
         failureReason = nil
         defer { generating = false }
         do {
-            caption = try await repository.generateCaption(
-                salonId: conversation.salonId,
-                clientId: conversation.clientId,
-                rawMediaURL: rawMediaURL,
-                manualExplanation: manualExplanation
-            )
+            // Açıklamasız olan çoğu zaman oynatmanın 5. saniyesinde arkada yazılmış oluyor (Captions);
+            // hazırsa hemen, yoldaysa onu bekleyerek geliyor. İkisinde de videodaki konuşma dahil.
+            if let manualExplanation {
+                caption = try await ServiceLocator.captions.withExplanation(
+                    salonId: conversation.salonId,
+                    clientId: conversation.clientId,
+                    mediaURL: rawMediaURL,
+                    explanation: manualExplanation
+                )
+            } else {
+                caption = try await ServiceLocator.captions.caption(
+                    salonId: conversation.salonId,
+                    clientId: conversation.clientId,
+                    mediaURL: rawMediaURL
+                )
+            }
         } catch is UnauthorizedError {
             onSessionLost()
             dismiss()
