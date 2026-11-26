@@ -24,8 +24,14 @@ struct SubtitlePlaybackOverlay: View {
     var body: some View {
         ZStack(alignment: .top) {
             if let cues, !cues.isEmpty, let player {
-                TimelineView(.animation) { _ in
+                // NEDEN TARİH OKUNUYOR: içerik `{ _ in … }` iken zamana bağlı görünmüyordu ve SwiftUI
+                // tuvali bir daha çizmiyordu — ilk çizilen altyazı video boyunca ekranda kaldı
+                // (simülatörde kayıtla görüldü: video döngüde, altyazı hep ilk cümle). Tarihi
+                // tuvalin içinde okumak her karede yeniden çizdiriyor.
+                TimelineView(.animation) { timeline in
+                    let frame = timeline.date
                     Canvas { canvas, size in
+                        _ = frame
                         draw(in: &canvas, size: size, cues: cues, player: player)
                     }
                 }
