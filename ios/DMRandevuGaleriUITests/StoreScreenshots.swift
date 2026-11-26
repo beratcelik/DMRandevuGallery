@@ -125,6 +125,53 @@ final class StoreScreenshots: XCTestCase {
         app.buttons["caption-close"].tap()
     }
 
+    /// Akışın ilk sayfası, hiç kaydırmadan: gallery.cheto.ai'nin "Üç kanal. Tek akış." bölümündeki
+    /// kareler, uygulama ekranda nasılsa öyle (ad, kanal, filtre rayı, alt çubuk). Her kare için demo
+    /// akışı sunucuda o takipçiyle açılacak biçimde yeniden yazılıyor ve test bir kez daha koşuyor.
+    @MainActor
+    func testCaptureFirstPage() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launch()
+        try signInIfNeeded()
+        let tourDone = app.buttons["Anladım"]
+        if tourDone.waitForExistence(timeout: 8) { tourDone.tap() }
+        XCTAssertTrue(onScreen("customerName").waitForExistence(timeout: 45), "the gallery never loaded")
+        sleep(4)
+        capture("first-" + onScreen("customerName").label)
+    }
+
+    /// Sayfanın en üstündeki telefon için: ilk videoda altyazı ve filigran açık, video oynuyor. Ekran
+    /// dışarıdan `xcrun simctl io … recordVideo` ile kaydediliyor; test yalnızca açıp bekliyor ve
+    /// sonunda ikisini de eski hâline getiriyor. Kaydırmıyor.
+    @MainActor
+    func testHeroPlayback() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launch()
+        try signInIfNeeded()
+        let tourDone = app.buttons["Anladım"]
+        if tourDone.waitForExistence(timeout: 8) { tourDone.tap() }
+        XCTAssertTrue(onScreen("customerName").waitForExistence(timeout: 45), "the gallery never loaded")
+        sleep(2)
+        onScreen("toggleSubtitles").tap()
+        let watermarkOn = app.staticTexts["Filigran açık — hesap adı videonun üzerinde gezinecek"]
+        sleep(3)
+        onScreen("toggleWatermark").tap()
+        var turnedOnHere = true
+        if !watermarkOn.waitForExistence(timeout: 3) {
+            turnedOnHere = false
+            sleep(2)
+            onScreen("toggleWatermark").tap()
+        }
+        let status = app.descendants(matching: .any)["subtitleStatus"]
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: status)
+        _ = XCTWaiter().wait(for: [gone], timeout: 90)
+        sleep(20)
+        onScreen("toggleSubtitles").tap()
+        if turnedOnHere { onScreen("toggleWatermark").tap() }
+    }
+
     @MainActor
     private func signInIfNeeded() throws {
         let instagram = app.buttons["loginInstagram"]

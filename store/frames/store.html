@@ -96,7 +96,7 @@ if (F.wave) {
   const b = window.BEEP || [11.74, 12.89], d = window.DUR || 21.12;
   const w = document.createElement('div'); w.className = 'wave';
   w.style.left = 10 * u + 'px'; w.style.top = (TOP + Math.min(78, (AVAIL - 8) * 9 / 16) * 16 / 9 - 17) * u + 'px';
-  w.innerHTML = '<div class="h"><b>00:00:12:02</b><span>/ 00:00:21:03</span><span style="margin-left:auto">kufur_bipi.mp4</span></div><div class="lane"><svg viewBox="0 0 400 28" preserveAspectRatio="none">' + bars + '</svg><span class="beep" style="left:' + (b[0] / d * 100) + '%;width:' + ((b[1] - b[0]) / d * 100) + '%">BİP</span></div>';
+  w.innerHTML = '<div class="h"><b>00:00:12:22</b><span>/ 00:00:21:03</span><span style="margin-left:auto">kufur_bipi.mp4</span></div><div class="lane"><svg viewBox="0 0 400 28" preserveAspectRatio="none">' + bars + '</svg><span class="beep" style="left:' + (b[0] / d * 100) + '%;width:' + ((b[1] - b[0]) / d * 100) + '%">BİP</span></div>';
   document.body.appendChild(w);
 }
 (F.chips || []).forEach(function (c) {
