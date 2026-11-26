@@ -14,7 +14,6 @@ import com.dmrandevu.gallery.media.Downloader
 import com.dmrandevu.gallery.media.VideoExporter
 import com.dmrandevu.gallery.media.censor.AudioCensor
 import com.dmrandevu.gallery.media.censor.CensorModels
-import com.dmrandevu.gallery.media.censor.ManualMarks
 import com.dmrandevu.gallery.media.speech.Transcriber
 import com.dmrandevu.gallery.media.speech.Captions
 import com.dmrandevu.gallery.media.speech.Transcripts
@@ -72,10 +71,6 @@ object ServiceLocator {
     lateinit var captions: Captions
         private set
 
-    /** Stretches the operator marked by hand, for clips the recognizer cannot place. */
-    lateinit var manualMarks: ManualMarks
-        private set
-
     lateinit var exporter: VideoExporter
         private set
 
@@ -123,7 +118,6 @@ object ServiceLocator {
         )
         ihbarRepository = IhbarRepository(client, settings)
         censorModels = CensorModels(appContext, client)
-        manualMarks = ManualMarks(prefs)
         transcripts = Transcripts(appContext, repository, client)
         captions = Captions(repository, transcripts)
         exporter = VideoExporter(

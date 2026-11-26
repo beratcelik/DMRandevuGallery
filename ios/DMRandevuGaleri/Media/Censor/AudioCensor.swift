@@ -44,22 +44,22 @@ struct AudioCensor {
 
     /// Decodes `input`, finds the swearing in `words`, and renders the replacement audio.
     ///
-    /// `words` is the video's transcript; it is not needed when `byHand`, where only `manual` is
-    /// beeped and nothing is listened to. Returns an empty plan when there is nothing to do — no audio
-    /// track, or no swearing — which the caller treats as "leave this video alone" rather than as a
-    /// failure.
+    /// `words` is the video's transcript (the server's, ElevenLabs Scribe). Returns an empty plan when
+    /// there is nothing to do — no audio track, or no swearing — which the caller treats as "leave
+    /// this video alone" rather than as a failure.
+    ///
+    /// ONLY WHAT WAS HEARD: there was a by-hand mode that beeped stretches the operator marked on
+    /// the scrubber, for clips the on-phone recognizer missed. The server's transcript catches the
+    /// swearing well enough that the owner had it removed.
     func analyze(
         input: URL,
         tiers: Set<ProfanityLexicon.Tier>,
-        manual: [CensorWindow] = [],
-        byHand: Bool = false,
-        words: [TimedWord]? = nil,
+        words: [TimedWord]?,
         onProgress: @escaping (Int) -> Void
     ) async throws -> CensorPlan {
         do {
             return try await analyzeOrThrow(
-                input: input, tiers: tiers, manual: manual, byHand: byHand, words: words,
-                onProgress: onProgress
+                input: input, tiers: tiers, words: words, onProgress: onProgress
             )
         } catch let error as CensorFailedError {
             throw error
@@ -73,14 +73,12 @@ struct AudioCensor {
     private func analyzeOrThrow(
         input: URL,
         tiers: Set<ProfanityLexicon.Tier>,
-        manual: [CensorWindow],
-        byHand: Bool,
         words: [TimedWord]?,
         onProgress: @escaping (Int) -> Void
     ) async throws -> CensorPlan {
         // Checked before anything is decoded: a censor asked to listen with nothing to listen to
         // must fail, not quietly beep nothing.
-        if !byHand && words == nil {
+        guard let heard = words else {
             throw CensorFailedError(
                 message: "Censoring needs the video's transcript, and none was given", underlying: nil
             )
@@ -91,28 +89,14 @@ struct AudioCensor {
         }) else { return .nothing }
         if audio.frameCount == 0 { return .nothing }
 
-        // By hand means the listening is already done, by someone who can hear what the transcript
-        // missed. A choice rather than a guess: deciding this by whether any marks exist would
-        // silently stop listening to the rest of a clip once one word was marked.
-        let windows: [CensorWindow]
-        if byHand {
-            windows = Self.merge(manual, durationUs: audio.durationUs)
-        } else {
-            let heard = words ?? []
-            let hits = lexicon.hits(heard.map(\.text), tiers: tiers)
-            let found = CensorWindows.build(
-                words: heard,
-                hits: hits,
-                durationUs: audio.durationUs,
-                padUs: CensorWindows.speechPad,
-                shiftAllowanceUs: CensorWindows.residualAllowance
-            )
-            // Marks stand alongside whatever was heard: the operator saw something the transcript
-            // might not, and both belong in the same export. Joined without padding again: the
-            // heard windows already carry theirs, and padding them twice made the beep on the
-            // operator's clip 1.67 s for a 1.1 s phrase.
-            windows = Self.join(found + Self.merge(manual, durationUs: audio.durationUs), durationUs: audio.durationUs)
-        }
+        let hits = lexicon.hits(heard.map(\.text), tiers: tiers)
+        let windows = CensorWindows.build(
+            words: heard,
+            hits: hits,
+            durationUs: audio.durationUs,
+            padUs: CensorWindows.speechPad,
+            shiftAllowanceUs: CensorWindows.residualAllowance
+        )
         onProgress(Self.decodeTo)
         if windows.isEmpty { return .nothing }
 
@@ -140,30 +124,6 @@ struct AudioCensor {
             return
         }
         try? FileManager.default.removeItem(at: base.appendingPathComponent("censor-models", isDirectory: true))
-    }
-
-    /// Through the same arithmetic the rest uses, so overlapping beeps become one. Manual marks get
-    /// the default padding here.
-    private static func merge(
-        _ windows: [CensorWindow],
-        durationUs: Int64
-    ) -> [CensorWindow] {
-        let asWords = windows.map { TimedWord(text: "", startUs: $0.startUs, endUs: $0.endUs) }
-        return CensorWindows.build(
-            words: asWords,
-            hits: Set(asWords.indices),
-            durationUs: durationUs,
-            // Already placed; they need no allowance for a timing that was never guessed.
-            shiftAllowanceUs: 0
-        )
-    }
-
-    /// Overlapping or nearly touching windows become one; nothing is widened.
-    private static func join(_ windows: [CensorWindow], durationUs: Int64) -> [CensorWindow] {
-        let asWords = windows.map { TimedWord(text: "", startUs: $0.startUs, endUs: $0.endUs) }
-        return CensorWindows.build(
-            words: asWords, hits: Set(asWords.indices), durationUs: durationUs, padUs: 0, shiftAllowanceUs: 0
-        )
     }
 
     private static func band(_ from: Int, _ to: Int, _ fraction: Double) -> Int {

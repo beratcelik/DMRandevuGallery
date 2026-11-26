@@ -8,18 +8,20 @@ import kotlinx.serialization.Serializable
  */
 
 /**
- * Hangi günler, hangi saatler arasında ve iki paylaşım arası en az ne kadar.
+ * Hangi günler ve hangi saatler arasında.
  *
  * Günler ISO: 1 = Pazartesi … 7 = Pazar. Saatler Türkiye saatiyle; [endHour] dahil değil (9–21,
  * 20:59'a kadar). Kuralların asıl sahibi sunucu (`utils/publishWindow.js`); yanlış bir pencereyi
  * Türkçe bir cümleyle reddediyor ve o cümle ekranda olduğu gibi gösteriliyor.
+ *
+ * İKİ PAYLAŞIM ARASI YOK: sıradakiler pencere açıkken art arda paylaşılıyor. Sunucu eski
+ * uygulamalar için `intervalMinutes`'i göndermeye devam ediyor; burada okunmuyor da gönderilmiyor da.
  */
 @Serializable
 data class PublishWindow(
     val days: List<Int> = listOf(1, 2, 3, 4, 5, 6, 7),
     val startHour: Int = 9,
-    val endHour: Int = 21,
-    val intervalMinutes: Int = 60
+    val endHour: Int = 21
 )
 
 @Serializable
@@ -40,6 +42,12 @@ data class PublishItem(
     val isPublishing: Boolean get() = status == "publishing"
     val isPublished: Boolean get() = status == "published"
     val isFailed: Boolean get() = status == "failed"
+
+    /**
+     * Açıklaması hâlâ değiştirilebilir mi: yalnızca sırada beklerken. Paylaşım başlayınca açıklama
+     * Instagram'a gitmiş oluyor.
+     */
+    val captionEditable: Boolean get() = isQueued
 }
 
 @Serializable
@@ -59,10 +67,19 @@ data class PublishState(
     val canPublish: Boolean = false,
     val problem: String? = null,
     val quota: PublishQuota? = null,
-    /** Paylaşılan, sonra sıradakiler (sırayla), sonra son biten on tane. */
+    /**
+     * Paylaşılan, sonra sıradakiler (sırayla), sonra son başarısız olanlar. Sunucu paylaşılmış
+     * olanları artık göndermiyor; eski bir sunucu gönderse de [shown] onları eliyor.
+     */
     val items: List<PublishItem> = emptyList()
 ) {
     val waiting: List<PublishItem> get() = items.filter { it.isQueued || it.isPublishing }
+
+    /**
+     * Sıra ekranında görünenler. Paylaşılmış olanlar yok: sıra uzadıkça ekranı dolduruyorlardı
+     * ve Instagram'da zaten görünüyorlar.
+     */
+    val shown: List<PublishItem> get() = items.filterNot { it.isPublished }
 }
 
 @Serializable

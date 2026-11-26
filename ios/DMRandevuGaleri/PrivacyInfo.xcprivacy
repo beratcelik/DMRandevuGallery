@@ -31,7 +31,7 @@
 	     without a reason here (ITMS-91053). -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
-		<!-- SettingsStore and ManualMarks keep the app's own settings and marks. -->
+		<!-- SettingsStore keeps the app's own settings. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>

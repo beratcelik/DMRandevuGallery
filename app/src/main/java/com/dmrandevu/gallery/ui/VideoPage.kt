@@ -8,7 +8,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BlurOff
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.automirrored.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Theaters
-import androidx.compose.material.icons.filled.TouchApp
 import kotlinx.coroutines.CancellationException
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -53,7 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -85,8 +82,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.dmrandevu.gallery.R
-import com.dmrandevu.gallery.media.censor.BeepPlayer
-import com.dmrandevu.gallery.media.censor.CensorWindow
 import com.dmrandevu.gallery.media.censor.ProfanityLexicon
 import com.dmrandevu.gallery.media.speech.SpeechPrefetch
 import com.dmrandevu.gallery.media.subtitle.SubtitleCues
@@ -101,7 +96,6 @@ import com.dmrandevu.gallery.data.saysSomething
 import com.dmrandevu.gallery.data.UnauthorizedException
 import com.dmrandevu.gallery.media.InstagramSharing
 import com.dmrandevu.gallery.media.VideoExporter
-import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
 import com.dmrandevu.gallery.player.PlaybackFailure
 import com.dmrandevu.gallery.player.PlayerManager
 import kotlinx.coroutines.coroutineScope
@@ -204,19 +198,14 @@ fun VideoPage(
 
     val blurFaces by viewModel.blurFaces.collectAsStateWithLifecycle()
     val blurPlates by viewModel.blurPlates.collectAsStateWithLifecycle()
-    val fastPlates by viewModel.fastPlates.collectAsStateWithLifecycle()
     val watermark by viewModel.watermark.collectAsStateWithLifecycle()
     val subtitles by viewModel.subtitles.collectAsStateWithLifecycle()
     val subtitleStyle by viewModel.subtitleStyle.collectAsStateWithLifecycle()
     val censorAudio by viewModel.censorAudio.collectAsStateWithLifecycle()
-    val censorByHand by viewModel.censorByHand.collectAsStateWithLifecycle()
     // Non-null only while the models are coming down, which is a one-off on first use.
     var censorDownload by remember { mutableStateOf<Int?>(null) }
     // True only while the server is being asked for a fresh link.
     var refreshing by remember { mutableStateOf(false) }
-    /// Where the video was when the mark button went down, or null when nothing is being marked.
-    var markingFrom by remember { mutableStateOf<Long?>(null) }
-    val markRevision = viewModel.markRevision
 
     // ─── KARTIN FİZİĞİ ───────────────────────────────────────────────────────
     //
@@ -285,10 +274,6 @@ fun VideoPage(
         }
     }
 
-    // The censor tone, played over the video while a marked stretch goes past so the operator can
-    // hear what they marked rather than reading a red bar and hoping.
-    val beeps = remember { BeepPlayer() }
-    DisposableEffect(Unit) { onDispose { beeps.stop() } }
     // Exports share one cache directory and one progress readout, so they have to run one at a
     // time — a second one starting would wipe the first one's working files out from under it.
     val exporting = downloading || sharingStory || sharingReels || publishing
@@ -678,7 +663,6 @@ fun VideoPage(
                         player = { playerManager.playerHolding(page.id) },
                         cues = subtitleCues,
                         style = subtitleStyle,
-                        loading = subtitleWords == null && !subtitleFailed,
                         failed = subtitleFailed,
                         onRetry = { subtitleAttempt++ },
                         modifier = Modifier.matchParentSize()
@@ -759,11 +743,7 @@ fun VideoPage(
                     .align(Alignment.BottomStart)
                     .padding(
                         start = 12.dp,
-                        bottom = when {
-                            censorAudio -> 200.dp
-                            controlsShown -> 148.dp
-                            else -> 92.dp
-                        } + if (undoShowing) 56.dp else 0.dp
+                        bottom = CHROME_BOTTOM + if (undoShowing) 56.dp else 0.dp
                     )
             )
         }
@@ -829,10 +809,12 @@ fun VideoPage(
         // doğal olarak durduğu yer değildi.
         //
         // ALTTAN ÇIPALI, ORTADAN DEĞİL: Instagram'da da sütun alt bloğun
-        // hizasından yukarı doğru diziliyor. Bizde alt merdiven (eylem sırası 92,
-        // ilerleme çubuğu 148, işaretleme düğmesi 200) aynı kademeleri istiyor;
-        // GERİ AL çipiyle BİREBİR aynı merdiven kullanılıyor, biri solda biri
-        // sağda aynı satırda dursun diye.
+        // hizasından yukarı doğru diziliyor. GERİ AL çipiyle BİREBİR aynı
+        // yükseklikte (CHROME_BOTTOM), biri solda biri sağda aynı satırda dursun diye.
+        //
+        // SABİT, ÇUBUKLA OYNAMIYOR: eskiden ray çubuk açılınca 92'den 148'e, küfür
+        // filtresi açıkken 200'e çıkıyordu; ekrana her dokunuşta düğmeler yerinden
+        // zıplıyordu. Çubuk artık ince bir bant ve ray o bandın üstünde hep aynı yerde.
         //
         // YUKARIYA TAŞMIYOR: damga (kararın adı) sağ üstte 120dp'de duruyor ve
         // kart uçarken onun ÜSTÜNE çizilen bir ray, kararın okunmasını engellerdi.
@@ -848,13 +830,7 @@ fun VideoPage(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(
-                    bottom = when {
-                        censorAudio -> 200.dp
-                        controlsShown -> 148.dp
-                        else -> 92.dp
-                    }
-                )
+                .padding(bottom = CHROME_BOTTOM)
                 .background(
                     Brush.linearGradient(
                         listOf(Color.Transparent, Color.Black.copy(alpha = 0.34f))
@@ -877,58 +853,27 @@ fun VideoPage(
                     tint = if (blurFaces) Color.White else Color.White.copy(alpha = 0.45f)
                 )
             }
-            Box(
-                // Tap switches the filter; holding switches how hard it looks. Tucked behind
-                // a long press because it is a knob to set once, not one to reach for daily.
-                Modifier.size(FILTER_TOGGLE).combinedClickable(
-                    onClick = {
-                        viewModel.setBlurPlates(!blurPlates)
-                        toaster.show(if (blurPlates) R.string.plate_blur_off else R.string.plate_blur_on)
-                    },
-                    onLongClick = {
-                        viewModel.setFastPlates(!fastPlates)
-                        toaster.show(
-                            if (fastPlates) R.string.plates_thorough else R.string.plates_fast,
-                            long = true
-                        )
-                    }
-                )
+            // TEK PLAKA TARAMASI: hızlı olan. Uzun basınca "titiz"e geçen ikinci tarama vardı;
+            // daha yavaştı ve sahibi hızlının işi gördüğünü söyledi, düğme yalnızca açıp kapatıyor.
+            IconButton(
+                modifier = Modifier.size(FILTER_TOGGLE),
+                onClick = {
+                    viewModel.setBlurPlates(!blurPlates)
+                    toaster.show(if (blurPlates) R.string.plate_blur_off else R.string.plate_blur_on)
+                }
             ) {
-                val plateTint =
-                    if (blurPlates) Color.White else Color.White.copy(alpha = 0.45f)
                 Icon(
                     imageVector = Icons.Filled.DirectionsCar,
                     contentDescription = stringResource(R.string.plate_blur_toggle),
-                    tint = plateTint,
-                    modifier = Modifier.padding(12.dp)
+                    tint = if (blurPlates) Color.White else Color.White.copy(alpha = 0.45f)
                 )
-                if (fastPlates) {
-                    // A bolt on the corner for the quicker setting, nothing for the thorough
-                    // one — so the icon says which of the two the long press left it on.
-                    Icon(
-                        imageVector = Icons.Filled.Bolt,
-                        contentDescription = stringResource(R.string.plates_fast_badge),
-                        tint = plateTint,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 4.dp, bottom = 8.dp)
-                            .size(14.dp)
-                    )
-                }
             }
             IconButton(
                 modifier = Modifier.size(FILTER_TOGGLE),
                 onClick = {
                     viewModel.setWatermark(!watermark)
-                    toaster.show(
-                        if (watermark) R.string.watermark_off
-                        // "Gezinecek" yalnızca gezinen filigran için doğru; sabit olan başka bir şey söylüyor.
-                        else when (viewModel.watermarkStyle.value.placement) {
-                            WatermarkPlacement.WANDER -> R.string.watermark_on
-                            WatermarkPlacement.TOP -> R.string.watermark_on_top
-                            WatermarkPlacement.CENTER -> R.string.watermark_on_center
-                        }
-                    )
+                    // Bildirim yalnızca açık/kapalı diyor; biçimin ne olduğu Ayarlar'da.
+                    toaster.show(if (watermark) R.string.watermark_off else R.string.watermark_on)
                 }
             ) {
                 Icon(
@@ -953,25 +898,18 @@ fun VideoPage(
                 )
             }
             Box(
-                // Tap switches the filter; holding switches whether it listens to the video
-                // or only beeps what was marked by hand — the same shape as the plate toggle,
-                // because it is the same kind of choice: a knob to set, not one to reach for.
+                // YALNIZCA OTOMATİK: küfürler sunucunun dökümünde (ElevenLabs) bulunuyor. Elle
+                // işaretleme modu vardı; döküm küfürleri iyi yakaladığı için kaldırıldı, düğme
+                // yalnızca açıp kapatıyor.
                 Modifier
                     .size(FILTER_TOGGLE)
-                    .combinedClickable(
+                    .clickable(
                         enabled = censorDownload == null,
-                        onLongClick = {
-                            viewModel.setCensorByHand(!censorByHand)
-                            toaster.show(
-                                if (censorByHand) R.string.censor_auto else R.string.censor_by_hand,
-                                long = true
-                            )
-                        },
                         onClick = {
                             if (censorAudio) {
                         viewModel.setCensorAudio(false)
                         toaster.show(R.string.censor_audio_off)
-                        return@combinedClickable
+                        return@clickable
                     }
                     // The models are a third of a gigabyte and are not in the app, so the
                     // first time this is switched on it has to fetch them. Switched on only
@@ -984,7 +922,7 @@ fun VideoPage(
                                 censorDownload = (fraction * 100).toInt()
                             }
                             viewModel.setCensorAudio(true)
-                            toaster.show(R.string.censor_audio_on, long = true)
+                            toaster.show(R.string.censor_audio_on)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -1005,8 +943,6 @@ fun VideoPage(
                         style = MaterialTheme.typography.labelSmall
                     )
                 } else {
-                    val tint =
-                        if (censorAudio) Color.White else Color.White.copy(alpha = 0.45f)
                     Icon(
                         imageVector = if (censorAudio) {
                             Icons.AutoMirrored.Filled.VolumeOff
@@ -1014,21 +950,8 @@ fun VideoPage(
                             Icons.AutoMirrored.Filled.VolumeUp
                         },
                         contentDescription = stringResource(R.string.censor_audio_toggle),
-                        tint = tint
+                        tint = if (censorAudio) Color.White else Color.White.copy(alpha = 0.45f)
                     )
-                    if (censorAudio && censorByHand) {
-                        // A hand on the corner for the by-hand setting, nothing for
-                        // automatic — so the icon says which of the two the long press left
-                        // it on, the way the plate toggle's bolt does.
-                        Icon(
-                            imageVector = Icons.Filled.TouchApp,
-                            contentDescription = stringResource(R.string.censor_by_hand_badge),
-                            tint = tint,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(13.dp)
-                        )
-                    }
                 }
             }
         }
@@ -1053,14 +976,10 @@ fun VideoPage(
             )
         }
 
-        // The scrubber stays up while the filter is on. Marking is aiming at a moment, and a
-        // bar that hides itself three seconds in is no use for that.
-        if (controlsShown || censorAudio) {
+        // İnce bant, eylem şeridinin hemen üstünde. Ray ve geri al çipi bu bandın üstünde SABİT
+        // duruyor (CHROME_BOTTOM): çubuk açılıp kapanınca hiçbir şey kıpırdamıyor.
+        if (controlsShown) {
             VideoScrubber(
-                marks = remember(markRevision, conversation.key, page.mediaIndex) {
-                    viewModel.manualMarks(conversation.key, page.mediaIndex)
-                        .map { it.startUs / 1000..it.endUs / 1000 }
-                },
                 positionMs = positionMs,
                 durationMs = durationMs,
                 onScrubTo = {
@@ -1073,54 +992,8 @@ fun VideoPage(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 92.dp)
+                    .padding(bottom = ACTION_BAR_HEIGHT)
             )
-
-            if (censorAudio) {
-                MarkButton(
-                    marking = markingFrom != null,
-                    onPress = {
-                        // Where the video is now, not where the finger went down on screen.
-                        markingFrom = positionMs
-                        controlsShown = true
-                    },
-                    onRelease = {
-                        val from = markingFrom
-                        markingFrom = null
-                        if (from != null && positionMs > from) {
-                            viewModel.addMark(
-                                conversation.key,
-                                page.mediaIndex,
-                                CensorWindow(from * 1_000, positionMs * 1_000)
-                            )
-                        }
-                        controlsShown = true
-                    },
-                    onRemove = {
-                        viewModel.removeMarkAt(
-                            conversation.key, page.mediaIndex, positionMs * 1_000
-                        )
-                        controlsShown = true
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 140.dp)
-                )
-            }
-        }
-
-        // Whether the playhead is inside something marked — including the mark being made right
-        // now, which is the moment the operator most wants to hear.
-        val marked = remember(markRevision, conversation.key, page.mediaIndex) {
-            viewModel.manualMarks(conversation.key, page.mediaIndex)
-        }
-        val inMark = censorAudio && isActivePage && !paused && (
-            markingFrom != null ||
-                marked.any { positionMs * 1_000 in it.startUs..it.endUs }
-            )
-        LaunchedEffect(inMark, conversation.key) {
-            playerManager.setDucked(page.id, inMark)
-            if (inMark) beeps.start() else beeps.stop()
         }
 
         // ─── BEKLEYEN KARARIN GERİ ALMA ÇİPİ ────────────────────────────────
@@ -1130,10 +1003,8 @@ fun VideoPage(
         // kararla aynı anda ve aynı ekranda durması gerekiyor. İkinci yol,
         // o sayfaya geri kaydırmak (GalleryViewModel.onPageSettled).
         //
-        // Ekranın altı katmanlı: eylem şeridi 0-92dp, oynatma çubuğu 92dp,
-        // küfür işaretleme düğmesi 140dp. Çip o an açık olan en üst katmanın
-        // üstüne çıkıyor; sabit bir yükseklik, çubuk açıldığı anda üst üste
-        // binme demekti.
+        // Ekranın altı iki katman: eylem şeridi 0-92dp, üstünde oynatma
+        // çubuğunun ince bandı. Çip, ray gibi, bandın üstünde sabit duruyor.
         val queued = viewModel.pendingDecisions.all().lastOrNull()
         if (queued != null) {
             UndoChip(
@@ -1141,14 +1012,7 @@ fun VideoPage(
                 onUndo = { viewModel.undoDecision(queued.page.id) },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(
-                        start = 12.dp,
-                        bottom = when {
-                            censorAudio -> 200.dp
-                            controlsShown -> 148.dp
-                            else -> 92.dp
-                        }
-                    )
+                    .padding(start = 12.dp, bottom = CHROME_BOTTOM)
             )
         }
 
@@ -1576,6 +1440,15 @@ private suspend fun captionOrNull(
 
 private val FILTER_TOGGLE = 42.dp
 
+/** Alttaki eylem şeridinin yüksekliği (düğmeler ve dikey boşluk); çubuğun bandı bunun üstünde. */
+private val ACTION_BAR_HEIGHT = 92.dp
+
+/**
+ * Ray, geri al çipi ve hız rozetinin oturduğu yükseklik: eylem şeridi artı çubuğun bandı. Hep aynı;
+ * çubuğun görünüp görünmemesine bakmıyor, o yüzden ekrana dokunmak hiçbir şeyi yerinden oynatmıyor.
+ */
+private val CHROME_BOTTOM = ACTION_BAR_HEIGHT + SCRUBBER_BAND
+
 /**
  * Filtre rayındaki simgeler arası dikey boşluk.
  *
@@ -1626,60 +1499,6 @@ private fun ActionButton(
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(top = 2.dp)
             )
-        }
-    }
-}
-
-/**
- * Hold while the swearing plays; let go when it stops.
- *
- * The obvious alternative was dragging a range along the scrubber, which means finding a moment
- * you have already heard go past. Holding is how the operator experiences the problem: the word
- * arrives, the thumb goes down, the word ends, the thumb comes up.
- *
- * Deliberately not the video surface, which already means run-at-triple-speed while held.
- */
-@Composable
-private fun MarkButton(
-    marking: Boolean,
-    onPress: () -> Unit,
-    onRelease: () -> Unit,
-    onRemove: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    if (marking) MarkColour else Color.Black.copy(alpha = 0.55f),
-                    CircleShape
-                )
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown()
-                        onPress()
-                        // Whether the finger lifted or slid off, the mark ends here — a mark left
-                        // open would keep growing for the rest of the video.
-                        waitForUpOrCancellation()
-                        onRelease()
-                    }
-                }
-                .padding(horizontal = 18.dp, vertical = 10.dp)
-        ) {
-            Text(
-                text = stringResource(
-                    if (marking) R.string.mark_holding else R.string.mark_hint
-                ),
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
-        TextButton(onClick = onRemove) {
-            Text(stringResource(R.string.mark_remove), color = Color.White.copy(alpha = 0.8f))
         }
     }
 }

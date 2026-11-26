@@ -52,7 +52,7 @@ class LandingClipsExport {
     fun faces() = export("face", ExportOptions(blurFaces = true))
 
     @Test
-    fun plates() = export("plate", ExportOptions(blurPlates = true, fastPlates = false))
+    fun plates() = export("plate", ExportOptions(blurPlates = true))
 
     @Test
     fun watermark() = export(

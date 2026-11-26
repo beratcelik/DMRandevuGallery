@@ -8,12 +8,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,12 +47,14 @@ import com.dmrandevu.gallery.data.UnauthorizedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** İki paylaşım arası için sunulan süreler (dakika); sunucu 15 dk ile 24 sa arasını kabul ediyor. */
-private val INTERVALS = listOf(15, 30, 45, 60, 90, 120, 180, 240, 360, 720, 1440)
-
 /**
  * Ayarlar'daki "Otomatik paylaşım" bölümü: Planla düğmesini gösterme anahtarı, pencere (günler,
- * saatler, iki paylaşım arası) ve sıra. iOS ikizi: `SettingsView.publishSection`.
+ * saatler) ve sıra. iOS ikizi: `UI/PublishSection.swift`.
+ *
+ * İKİ PAYLAŞIM ARASI YOK: sıradakiler pencere açıkken art arda paylaşılıyor; seçici kalktı.
+ * SIRADA PAYLAŞILANLAR YOK: liste uzadıkça onlarla doluyordu (sunucu da artık göndermiyor).
+ * AÇIKLAMA: satırda yalnızca ilk satırı görünüyor; tamamı, sırada bekleyende düzenlenebilir hâlde,
+ * [PublishCaptionDialog]'da.
  *
  * NEDEN "KAYDET" DÜĞMESİ, her değişiklikte kayıt değil: bir günü kapatıp açmak ya da saati
  * kaydırmak birkaç dokunuş sürüyor; her biri sunucuya gitseydi zamanlayıcı ara hâllerden birine
@@ -63,6 +71,7 @@ fun PublishSection(
     onButtonShown: (Boolean) -> Unit,
     onSave: suspend (PublishWindow) -> Unit,
     onRemove: suspend (String) -> Unit,
+    onUpdateCaption: suspend (String, String) -> Unit,
     onRefresh: () -> Unit,
     onSessionLost: () -> Unit
 ) {
@@ -72,15 +81,18 @@ fun PublishSection(
     var days by remember(state.window) { mutableStateOf(state.window.days.toSet()) }
     var start by remember(state.window) { mutableIntStateOf(state.window.startHour) }
     var end by remember(state.window) { mutableIntStateOf(state.window.endHour) }
-    var interval by remember(state.window) { mutableIntStateOf(state.window.intervalMinutes) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
 
-    val draft = PublishWindow(days.sorted(), start, end, interval)
+    // Açıklaması açık olan satır (null: pencere kapalı).
+    var captionItem by remember { mutableStateOf<PublishItem?>(null) }
+
+    val draft = PublishWindow(days.sorted(), start, end)
     val changed = draft != state.window
     val savedText = stringResource(R.string.settings_publish_saved)
     val failedText = stringResource(R.string.publish_failed)
+    val captionSavedText = stringResource(R.string.publish_caption_saved)
 
     // Sayfa her açıldığında sıranın son hâli: arkada zamanlayıcı ilerliyor.
     LaunchedEffect(Unit) { onRefresh() }
@@ -181,16 +193,6 @@ fun PublishSection(
             modifier = Modifier.weight(1f)
         ) { end = it }
     }
-    Picker(
-        label = stringResource(R.string.settings_publish_interval),
-        value = interval,
-        options = INTERVALS,
-        show = { intervalText(it) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp)
-    ) { interval = it }
-
     Button(
         onClick = { run({ onSave(draft) }, savedText) },
         enabled = changed && !busy && days.isNotEmpty() && end > start,
@@ -215,7 +217,7 @@ fun PublishSection(
         style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.padding(top = 16.dp)
     )
-    if (state.items.isEmpty()) {
+    if (state.shown.isEmpty()) {
         Text(
             text = stringResource(R.string.settings_publish_queue_empty),
             style = MaterialTheme.typography.bodySmall,
@@ -223,12 +225,30 @@ fun PublishSection(
             modifier = Modifier.padding(top = 4.dp)
         )
     }
-    state.items.forEach { item ->
+    state.shown.forEach { item ->
         QueueRow(
             item = item,
             busy = busy,
             onRemove = { run({ onRemove(item.id) }, null) },
+            onCaption = { captionItem = item },
             onOpen = { link -> uriHandler.openUri(link) }
+        )
+    }
+
+    captionItem?.let { item ->
+        PublishCaptionDialog(
+            item = item,
+            onDismiss = { captionItem = null },
+            onSave = { caption ->
+                onUpdateCaption(item.id, caption)
+                message = captionSavedText
+                messageIsError = false
+                captionItem = null
+            },
+            onSessionLost = {
+                captionItem = null
+                onSessionLost()
+            }
         )
     }
 }
@@ -238,6 +258,7 @@ private fun QueueRow(
     item: PublishItem,
     busy: Boolean,
     onRemove: () -> Unit,
+    onCaption: () -> Unit,
     onOpen: (String) -> Unit
 ) {
     val status = when {
@@ -273,7 +294,16 @@ private fun QueueRow(
             Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         Row {
-            if (item.isQueued || item.isFailed || item.isPublished) {
+            if (item.caption.isNotBlank()) {
+                TextButton(onClick = onCaption) {
+                    Text(
+                        stringResource(
+                            if (item.captionEditable) R.string.publish_caption_edit else R.string.publish_caption_show
+                        )
+                    )
+                }
+            }
+            if (item.isQueued || item.isFailed) {
                 TextButton(onClick = onRemove, enabled = !busy) {
                     Text(stringResource(R.string.publish_remove))
                 }
@@ -319,9 +349,88 @@ private fun Picker(
 @Composable
 private fun hourText(hour: Int): String = "%02d:00".format(hour)
 
+/**
+ * Sıradaki bir videonun açıklamasının tamamı. Sırada bekliyorsa düzenlenip kaydediliyor; paylaşım
+ * başlamışsa ya da başarısız olduysa yalnızca okunuyor.
+ *
+ * NEDEN AYRI BİR PENCERE: satırda açıklamanın yalnızca ilk satırı sığıyor ve sahip, sıraya aldığı
+ * bir Reels'in açıklamasını paylaşılmadan önce kontrol edemiyordu.
+ */
 @Composable
-private fun intervalText(minutes: Int): String = when {
-    minutes < 60 -> stringResource(R.string.publish_minutes, minutes)
-    minutes % 60 == 0 -> stringResource(R.string.publish_hours, minutes / 60)
-    else -> stringResource(R.string.publish_hours_minutes, minutes / 60, minutes % 60)
+private fun PublishCaptionDialog(
+    item: PublishItem,
+    onDismiss: () -> Unit,
+    onSave: suspend (String) -> Unit,
+    onSessionLost: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var text by remember(item.id) { mutableStateOf(item.caption) }
+    var saving by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val failedText = stringResource(R.string.publish_failed)
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(stringResource(R.string.publish_caption_title)) },
+        text = {
+            Column {
+                if (item.captionEditable) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        enabled = !saving,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 160.dp, max = 360.dp)
+                    )
+                } else {
+                    SelectionContainer {
+                        Text(
+                            text = item.caption,
+                            modifier = Modifier
+                                .heightIn(max = 360.dp)
+                                .verticalScroll(rememberScrollState())
+                        )
+                    }
+                }
+                failure?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (item.captionEditable) {
+                TextButton(
+                    enabled = !saving && text.isNotBlank() && text != item.caption,
+                    onClick = {
+                        saving = true
+                        failure = null
+                        scope.launch {
+                            try {
+                                onSave(text)
+                            } catch (e: UnauthorizedException) {
+                                onSessionLost()
+                            } catch (e: PublishFailedException) {
+                                failure = e.serverMessage ?: failedText
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                failure = failedText
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }
+                ) { Text(stringResource(R.string.publish_caption_save)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.cancel)) }
+        }
+    )
 }

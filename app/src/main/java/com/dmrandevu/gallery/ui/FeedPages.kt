@@ -18,9 +18,8 @@ import com.dmrandevu.gallery.data.Conversation
  * her sayfa bir video.
  *
  * Sayfa kimliği "konuşmaAnahtarı#videoSırası" — bu dizge uydurulmadı, ihbar
- * işaretlerinin ve elle küfür işaretlerinin ZATEN kullandığı anahtar
- * (GalleryViewModel.ihbarKey, ManualMarks). Üçüncü bir kimlik biçimi üretmek,
- * aynı videonun üç ayrı adı olması demekti.
+ * işaretlerinin ZATEN kullandığı anahtar (GalleryViewModel.ihbarKey). İkinci
+ * bir kimlik biçimi üretmek, aynı videonun iki ayrı adı olması demekti.
  */
 data class FeedPage(
     val conversationKey: String,

@@ -37,13 +37,10 @@ final class StoreScreenshots: XCTestCase {
         sleep(6)
         capture("01-feed")
 
-        // Oynarken altyazı: konuşma sunucudan gelene kadar "hazırlanıyor" yazıyor. Yeni kurulumda
-        // altyazı kapalı; sonunda yeniden kapatılıyor.
+        // Oynarken altyazı: konuşma sunucudan sessizce geliyor (bekleme yazısı yok), o yüzden ona
+        // birkaç saniye tanınıyor. Yeni kurulumda altyazı kapalı; sonunda yeniden kapatılıyor.
         onScreen("toggleSubtitles").tap()
-        let status = app.descendants(matching: .any)["subtitleStatus"]
-        _ = status.waitForExistence(timeout: 5)
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: status)
-        _ = XCTWaiter().wait(for: [gone], timeout: 90)
+        sleep(8)
         for i in 0..<5 {
             sleep(1)
             capture("02-subtitles-\(i)")

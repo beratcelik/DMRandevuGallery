@@ -28,7 +28,7 @@ class PlateFinder(
      * The square the frame is fitted into before the model sees it. The export carries dynamic
      * axes, so this is a real dial: smaller is quicker and finds fewer of the smaller plates.
      */
-    private val inputSize: Int = DEFAULT_INPUT_SIZE
+    private val inputSize: Int = INPUT_SIZE
 ) : RegionFinder {
 
     private val environment: OrtEnvironment = OrtEnvironment.getEnvironment()
@@ -153,23 +153,19 @@ class PlateFinder(
     companion object {
         const val MODEL_ASSET = "models/plate-detector.onnx"
 
-        /** The size to run at, given whether the quicker setting is wanted. */
-        fun inputSizeFor(fast: Boolean) = if (fast) FAST_INPUT_SIZE else DEFAULT_INPUT_SIZE
-
         /**
-         * What the model was exported at, and where it finds the most.
+         * The size the model runs at.
+         *
+         * ONE SIZE, THE QUICK ONE: the model was exported at 640 and a long press on the plate
+         * toggle used to switch to that "thorough" size. On the reference clip 416 scanned in 47 s
+         * against 78 s and covered 120 sampled moments against 179; the owner found the quick pass
+         * does the job, so the setting went.
          *
          * NNAPI and XNNPACK were both tried here and neither moved the numbers at all — same
          * timings to within noise, same detections — so the session is left on plain CPU rather
          * than carrying options that do nothing.
          */
-        const val DEFAULT_INPUT_SIZE = 640
-
-        /**
-         * The quicker setting. On the reference clip it scanned in 47 s against 78 s, and covered
-         * 120 sampled moments against 179 — so about 40% off the wait for a third of the plates.
-         */
-        const val FAST_INPUT_SIZE = 416
+        const val INPUT_SIZE = 416
 
         /**
          * Below the usual quarter, because the model was trained on international plates and is

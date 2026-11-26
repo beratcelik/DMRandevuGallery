@@ -65,7 +65,7 @@ final class VideoExporter {
         var finders: [RegionFinder] = []
         if options.blurFaces { finders.append(FaceFinder()) }
         if options.blurPlates {
-            guard let plates = PlateFinder(fast: options.fastPlates, context: context) else {
+            guard let plates = PlateFinder(context: context) else {
                 throw ExportFailedError(message: "Plate detector missing", underlying: nil)
             }
             finders.append(plates)
@@ -73,7 +73,7 @@ final class VideoExporter {
 
         // Konuşma bir kez alınıyor ve hem küfür filtresi hem altyazı onu kullanıyor. Sunucudan geliyor
         // (bkz. Transcripts); oynatırken zaten alınmışsa bekleme yok, ama çubukta yine kendi payı var.
-        let listens = options.subtitles != nil || (options.censorAudio && !options.censorByHand)
+        let listens = options.subtitles != nil || options.censorAudio
 
         // The analysis passes share the run-up to the encode. One alone takes the whole of it, so
         // switching the others off leaves the old numbers alone.
@@ -122,8 +122,6 @@ final class VideoExporter {
                 try await audioCensor.analyze(
                     input: input,
                     tiers: tiers,
-                    manual: options.manualWindows,
-                    byHand: options.censorByHand,
                     words: words
                 ) { percent in
                     onProgress(speechFloor + percent * (censorFloor - speechFloor) / 100)

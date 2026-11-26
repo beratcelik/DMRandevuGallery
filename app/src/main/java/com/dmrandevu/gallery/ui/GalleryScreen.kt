@@ -334,6 +334,7 @@ fun GalleryScreen(
                                 onButtonShown = viewModel::setPublishButton,
                                 onSave = viewModel::savePublishWindow,
                                 onRemove = viewModel::removeFromPublishQueue,
+                                onUpdateCaption = viewModel::updatePublishCaption,
                                 onRefresh = viewModel::refreshPublish,
                                 onSessionLost = {
                                     viewModel.settingsOpen = false

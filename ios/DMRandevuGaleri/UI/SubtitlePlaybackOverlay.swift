@@ -1,8 +1,12 @@
 import AVFoundation
 import SwiftUI
 
-/// Oynatılan videonun altyazısı, videonun üstünde; ve hazırlanırken ya da alınamadığında küçük bir
-/// durum yazısı.
+/// Oynatılan videonun altyazısı, videonun üstünde; ve alınamadığında küçük bir "yeniden dene" yazısı.
+///
+/// NEDEN "HAZIRLANIYOR" YOK: konuşma her videoda 5. saniyede kendiliğinden isteniyor ve altyazı
+/// gelince sessizce beliriyor. Her videonun ilk saniyelerinde bir bekleme yazısı göstermek arkadaki
+/// bir işi operatörün önüne koyuyordu; sahibi bunu istemedi. Yalnızca gerçekten alınamadığında,
+/// yeniden denemek için dokunulacak bir şey çıkıyor.
 ///
 /// DIŞA AKTARILANLA AYNI: altyazı ``SubtitleRenderer`` ile videonun kendi piksel boyunda çiziliyor ve
 /// ``SubtitleLayout``'un dediği yere, videonun ekrandaki dikdörtgeni içinde konuyor. Yani oynatırken
@@ -17,7 +21,6 @@ struct SubtitlePlaybackOverlay: View {
     let player: AVPlayer?
     let cues: [SubtitleCue]?
     let style: SubtitleStyle
-    let loading: Bool
     let failed: Bool
     let onRetry: () -> Void
 
@@ -37,15 +40,15 @@ struct SubtitlePlaybackOverlay: View {
                 }
                 .allowsHitTesting(false)
             }
-            if loading || failed {
-                Text(failed ? Strings.subtitlesFailed : Strings.subtitlesLoading)
+            if failed {
+                Text(Strings.subtitlesFailed)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
                     .padding(.top, Self.statusTop)
-                    .onTapGesture { if failed { onRetry() } }
+                    .onTapGesture { onRetry() }
                     .accessibilityIdentifier("subtitleStatus")
             }
         }

@@ -124,34 +124,23 @@ enum Strings {
     // MARK: - Filters
 
     static let faceBlurToggle = "Yüz filtresi"
-    static let faceBlurOn = "Yüz filtresi açık — dışa aktarılan videolarda yüzler gizlenecek"
+    // Açma/kapama bildirimleri yalnızca durumu söylüyor; ne yaptıkları tanıtımda ve Ayarlar'da.
+    static let faceBlurOn = "Yüz filtresi açık"
     static let faceBlurOff = "Yüz filtresi kapalı"
     static let plateBlurToggle = "Plaka filtresi"
-    static let plateBlurOn = "Plaka filtresi açık — dışa aktarılan videolarda plakalar gizlenecek"
+    static let plateBlurOn = "Plaka filtresi açık"
     static let plateBlurOff = "Plaka filtresi kapalı"
-    static let platesFastBadge = "Hızlı tarama"
-    static let platesFast = "Plaka taraması: hızlı — daha çabuk biter, uzaktaki plakaları daha sık kaçırır"
-    static let platesThorough = "Plaka taraması: titiz — daha çok plaka bulur, yaklaşık iki kat sürer"
     static let watermarkToggle = "Filigran"
-    static let watermarkOn = "Filigran açık — hesap adı videonun üzerinde gezinecek"
-    static let watermarkOnTop = "Filigran açık — hesap adı videonun üstünde sabit duracak"
-    static let watermarkOnCenter = "Filigran açık — hesap adı videonun ortasında duracak"
+    static let watermarkOn = "Filigran açık"
     static let watermarkOff = "Filigran kapalı"
     static let subtitlesToggle = "Altyazı"
-    static let subtitlesOn = "Altyazı açık — konuşma yazıya dökülüp videonun üstünde gösterilecek, indirilene de basılacak"
+    static let subtitlesOn = "Altyazı açık"
     static let subtitlesOff = "Altyazı kapalı"
-    static let subtitlesLoading = "Altyazı hazırlanıyor…"
     static let subtitlesFailed = "Altyazı alınamadı — yeniden denemek için dokun"
     static let censorAudioToggle = "Küfür filtresi"
-    static let censorAuto = "Küfür filtresi: otomatik — konuşma taranıp küfürler bulunacak"
-    static let censorByHand =
-        "Küfür filtresi: elle — sadece sizin işaretledikleriniz bipleniyor, video taranmıyor"
-    static let markHint = "Küfrü işaretle (basılı tut)"
-    static let markHolding = "İşaretleniyor…"
-    static let markRemove = "Buradakini sil"
-    static let censorAudioOn =
-        "Küfür filtresi açık — küfürler bip sesiyle kapatılacak, arka plandaki ses devam edecek"
+    static let censorAudioOn = "Küfür filtresi açık"
     static let censorAudioOff = "Küfür filtresi kapalı"
+    static let playbackPosition = "Oynatma konumu"
     static let exportFailed = "Video işlenemedi — aktarılmadı. Ham haliyle aktarmak için filtreleri kapatın."
 
     static func progress(_ percent: Int) -> String { "%\(percent)" }
@@ -316,10 +305,10 @@ enum Strings {
     static let tourHoldDetail = "Parmağını kaldırınca normal hıza dönüyor."
 
     static let tourFaceDetail = "Dışa aktarılan videoda yüzleri bulanıklaştırır."
-    static let tourPlateDetail = "Plakaları bulanıklaştırır. Uzun basmak hızlı ile titiz arasında geçiş yapar; köşedeki şimşek hızlı olduğunu gösterir."
+    static let tourPlateDetail = "Dışa aktarılan videoda plakaları bulanıklaştırır."
     static let tourWatermarkDetail = "Videoya hesap filigranı basar; rengini ve yerini Ayarlar'dan seçersin. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur."
     static let tourSubtitlesDetail = "Konuşmayı yazıya döküp videoya basar; biçimini Ayarlar'dan seçersin. Video oynarken de görünür."
-    static let tourCensorDetail = "Küfürleri bipler. Uzun basmak otomatik ile elle arasında geçiş yapar."
+    static let tourCensorDetail = "Konuşmadaki küfürleri bulup dışa aktarılan videoda bipler."
     static let tourDownloadDetail = "Videoyu seçili filtrelerle telefona kaydeder."
     static let tourStoryDetail = "Videoyu doğrudan Instagram Hikaye düzenleyicisine verir."
     static let tourReelsDetail = "Videoyu fotoğraflara kaydeder ve caption'ı panoya kopyalar; Reels'te videoyu seçip yapıştırırsın."
@@ -336,12 +325,11 @@ enum Strings {
     static let publishFailed = "Sıraya eklenemedi"
     static let publishDisabled = "Bu hesapta API ile paylaşım kapalı"
     static let settingsPublish = "Otomatik paylaşım (Instagram API)"
-    static let settingsPublishHint = "Planla'ya basılan videolar seçtiğin günlerde ve saatlerde, sırayla Reels olarak paylaşılır."
+    static let settingsPublishHint = "Planla'ya basılan videolar seçtiğin günlerde ve saatlerde, sırayla ve art arda Reels olarak paylaşılır."
     static let settingsPublishButton = "Planla düğmesini göster"
     static let settingsPublishDays = "Günler"
     static let settingsPublishFrom = "Başlangıç"
     static let settingsPublishTo = "Bitiş"
-    static let settingsPublishInterval = "İki paylaşım arası"
     static let settingsPublishSave = "Kaydet"
     static let settingsPublishSaved = "Kaydedildi"
     static let settingsPublishQueue = "Sıra"
@@ -353,11 +341,10 @@ enum Strings {
     static let publishOpen = "Instagram'da aç"
     static let publishRemove = "Sıradan çıkar"
     static let publishNoCaption = "(açıklamasız)"
+    static let publishCaptionEdit = "Açıklamayı düzenle"
+    static let publishCaptionShow = "Açıklamayı gör"
+    static let publishCaptionTitle = "Açıklama"
+    static let publishCaptionSave = "Kaydet"
+    static let publishCaptionSaved = "Açıklama kaydedildi"
     static let publishDaysShort = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
-
-    static func publishInterval(_ minutes: Int) -> String {
-        if minutes < 60 { return "\(minutes) dk" }
-        if minutes % 60 == 0 { return "\(minutes / 60) sa" }
-        return "\(minutes / 60) sa \(minutes % 60) dk"
-    }
 }

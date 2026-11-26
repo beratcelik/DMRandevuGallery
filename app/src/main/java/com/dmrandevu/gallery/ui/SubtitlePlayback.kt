@@ -36,8 +36,12 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Oynatılan videonun altyazısı, videonun üstünde; ve hazırlanırken ya da alınamadığında küçük bir
- * durum yazısı.
+ * Oynatılan videonun altyazısı, videonun üstünde; ve alınamadığında küçük bir "yeniden dene" yazısı.
+ *
+ * NEDEN "HAZIRLANIYOR" YOK: konuşma her videoda 5. saniyede kendiliğinden isteniyor ve altyazı
+ * gelince sessizce beliriyor. Her videonun ilk saniyelerinde bir bekleme yazısı göstermek arkadaki
+ * bir işi operatörün önüne koyuyordu; sahibi bunu istemedi. Yalnızca gerçekten alınamadığında,
+ * yeniden denemek için dokunulacak bir şey çıkıyor.
  *
  * DIŞA AKTARILANLA AYNI: altyazı [SubtitleRenderer] ile videonun kendi piksel boyunda çiziliyor ve
  * [SubtitleLayout]'un dediği yere, videonun ekrandaki dikdörtgeni içinde konuyor. Yani oynatırken
@@ -52,7 +56,6 @@ fun SubtitlePlaybackOverlay(
     player: () -> ExoPlayer?,
     cues: List<SubtitleCue>?,
     style: SubtitleStyle,
-    loading: Boolean,
     failed: Boolean,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
@@ -125,16 +128,16 @@ fun SubtitlePlaybackOverlay(
             }
         }
 
-        if (loading || failed) {
+        if (failed) {
             Text(
-                text = stringResource(if (failed) R.string.subtitles_failed else R.string.subtitles_loading),
+                text = stringResource(R.string.subtitles_failed),
                 color = Color.White,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = STATUS_TOP)
                     .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-                    .then(if (failed) Modifier.clickable(onClick = onRetry) else Modifier)
+                    .clickable(onClick = onRetry)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }

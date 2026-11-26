@@ -15,9 +15,6 @@ enum ServiceLocator {
     /// Trafik İhbar köprüsü. Galeri deposundan ayrı: başka bir sunucu, başka bir
     /// kimlik doğrulama ve 401'in bambaşka bir anlamı (bkz. IhbarRepository).
     private(set) static var ihbarRepository: IhbarRepository!
-    /// Stretches the operator marked by hand, for clips the recognizer cannot place.
-    static let manualMarks = ManualMarks()
-
     /// Videoların konuşması (altyazı, küfür filtresi); oynatma ve dışa aktarma aynı önbelleği kullanıyor.
     private(set) static var transcripts: Transcripts!
     /// Videoların caption'ı, konuşmasıyla birlikte; oynatmanın 5. saniyesinde arkada yazılıyor.

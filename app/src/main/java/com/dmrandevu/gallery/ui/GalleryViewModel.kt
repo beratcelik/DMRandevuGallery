@@ -2,7 +2,6 @@ package com.dmrandevu.gallery.ui
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,7 +28,6 @@ import com.dmrandevu.gallery.R
 import com.dmrandevu.gallery.data.ihbarItemFor
 import com.dmrandevu.gallery.data.toMark
 import com.dmrandevu.gallery.media.ExportOptions
-import com.dmrandevu.gallery.media.censor.CensorWindow
 import com.dmrandevu.gallery.media.speech.SpeechSource
 import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
@@ -80,7 +78,6 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
     private val repo = ServiceLocator.repository
     private val ihbar = ServiceLocator.ihbarRepository
     private val settings = ServiceLocator.settings
-    private val marks = ServiceLocator.manualMarks
 
     val items = mutableStateListOf<Conversation>()
 
@@ -207,9 +204,6 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
     private val _blurPlates = MutableStateFlow(settings.blurPlates)
     val blurPlates: StateFlow<Boolean> = _blurPlates
 
-    private val _fastPlates = MutableStateFlow(settings.fastPlates)
-    val fastPlates: StateFlow<Boolean> = _fastPlates
-
     private val _watermark = MutableStateFlow(settings.watermark)
     val watermark: StateFlow<Boolean> = _watermark
 
@@ -224,9 +218,6 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
 
     private val _censorAudio = MutableStateFlow(settings.censorAudio)
     val censorAudio: StateFlow<Boolean> = _censorAudio
-
-    private val _censorByHand = MutableStateFlow(settings.censorByHand)
-    val censorByHand: StateFlow<Boolean> = _censorByHand
 
     private val _events = Channel<GalleryEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -965,11 +956,6 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         _blurPlates.value = enabled
     }
 
-    fun setFastPlates(enabled: Boolean) {
-        settings.fastPlates = enabled
-        _fastPlates.value = enabled
-    }
-
     fun setWatermark(enabled: Boolean) {
         settings.watermark = enabled
         _watermark.value = enabled
@@ -995,42 +981,13 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         _censorAudio.value = enabled
     }
 
-    fun setCensorByHand(byHand: Boolean) {
-        settings.censorByHand = byHand
-        _censorByHand.value = byHand
-    }
-
     /** What to burn in, or null when the watermark is off. Drives preview and export alike. */
     fun activeWatermark(): Watermark? = settings.activeWatermark()
-
-    /** Every stretch marked by hand on one video. */
-    fun manualMarks(conversationKey: String, mediaIndex: Int): List<CensorWindow> =
-        marks.forMedia(conversationKey, mediaIndex)
-
-    fun addMark(conversationKey: String, mediaIndex: Int, window: CensorWindow) {
-        marks.add(conversationKey, mediaIndex, window)
-        markRevision++
-    }
-
-    fun removeMarkAt(conversationKey: String, mediaIndex: Int, atUs: Long) {
-        marks.removeAt(conversationKey, mediaIndex, atUs)
-        markRevision++
-    }
-
-    /**
-     * Bumped on every change so the page redraws.
-     *
-     * The marks live in preferences rather than in state, because losing an afternoon of them to
-     * a swipe would be worse than the extra bookkeeping.
-     */
-    var markRevision by mutableIntStateOf(0)
-        private set
 
     /** What the export buttons should ask for, given how the toggles are set. */
     fun exportOptions(conversationKey: String? = null, mediaIndex: Int = 0) = ExportOptions(
         blurFaces = _blurFaces.value,
         blurPlates = _blurPlates.value,
-        fastPlates = _fastPlates.value,
         watermark = activeWatermark(),
         subtitles = settings.activeSubtitles(),
         speech = conversationKey?.let { key -> items.firstOrNull { it.key == key } }?.let { conversation ->
@@ -1038,8 +995,6 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         },
         censorAudio = _censorAudio.value,
         censorInsults = settings.censorInsults,
-        censorByHand = _censorByHand.value,
-        manualWindows = conversationKey?.let { marks.forMedia(it, mediaIndex) }.orEmpty()
     )
 
     // ── API ile paylaşım ("Planla") ───────────────────────────────────────────────
@@ -1082,6 +1037,10 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
 
     suspend fun removeFromPublishQueue(itemId: String) {
         publishState = repo.removeFromPublishQueue(publishAccountId, itemId)
+    }
+
+    suspend fun updatePublishCaption(itemId: String, caption: String) {
+        publishState = repo.updatePublishCaption(publishAccountId, itemId, caption)
     }
 
     /** Dışa aktarılmış videoyu açıklamasıyla sıraya ekler ve sıranın yeni hâlini tutar. */

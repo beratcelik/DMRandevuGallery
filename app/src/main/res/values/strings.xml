@@ -166,36 +166,26 @@
     <!-- Face blur filter -->
     <string name="face_blur_toggle">Yüz filtresi</string>
     <string name="plate_blur_toggle">Plaka filtresi</string>
-    <string name="plate_blur_on">Plaka filtresi açık — dışa aktarılan videolarda plakalar gizlenecek</string>
+    <!-- Açma/kapama bildirimleri yalnızca durumu söylüyor; ne yaptıkları tanıtımda ve Ayarlar'da. -->
+    <string name="plate_blur_on">Plaka filtresi açık</string>
     <string name="plate_blur_off">Plaka filtresi kapalı</string>
-    <string name="plates_fast_badge">Hızlı tarama</string>
-    <string name="plates_fast">Plaka taraması: hızlı — daha çabuk biter, uzaktaki plakaları daha sık kaçırır</string>
-    <string name="plates_thorough">Plaka taraması: titiz — daha çok plaka bulur, yaklaşık iki kat sürer</string>
     <string name="watermark_toggle">Filigran</string>
-    <string name="watermark_on">Filigran açık — hesap adı videonun üzerinde gezinecek</string>
-    <string name="watermark_on_top">Filigran açık — hesap adı videonun üstünde sabit duracak</string>
-    <string name="watermark_on_center">Filigran açık — hesap adı videonun ortasında duracak</string>
+    <string name="watermark_on">Filigran açık</string>
     <string name="watermark_off">Filigran kapalı</string>
     <string name="subtitles_toggle">Altyazı</string>
-    <string name="subtitles_on">Altyazı açık — konuşma yazıya dökülüp videonun üstünde gösterilecek, indirilene de basılacak</string>
+    <string name="subtitles_on">Altyazı açık</string>
     <string name="subtitles_off">Altyazı kapalı</string>
-    <string name="subtitles_loading">Altyazı hazırlanıyor…</string>
     <string name="subtitles_failed">Altyazı alınamadı — yeniden denemek için dokun</string>
-    <string name="face_blur_on">Yüz filtresi açık — dışa aktarılan videolarda yüzler gizlenecek</string>
+    <string name="playback_position">Oynatma konumu</string>
+    <string name="face_blur_on">Yüz filtresi açık</string>
     <string name="face_blur_off">Yüz filtresi kapalı</string>
     <string name="face_blur_progress">%%%1$d</string>
     <string name="censor_audio_toggle">Küfür filtresi</string>
-    <string name="censor_audio_on">Küfür filtresi açık — küfürler bip sesiyle kapatılacak, arka plandaki ses devam edecek</string>
+    <string name="censor_audio_on">Küfür filtresi açık</string>
     <string name="censor_audio_off">Küfür filtresi kapalı</string>
     <string name="censor_models_downloading">Küfür filtresi hazırlanıyor — %%%1$d</string>
     <string name="censor_models_ready">Küfür filtresi hazır</string>
     <string name="censor_models_failed">Küfür filtresi indirilemedi — bağlantıyı kontrol edip tekrar deneyin</string>
-    <string name="censor_auto">Küfür filtresi: otomatik — konuşma taranıp küfürler bulunacak</string>
-    <string name="censor_by_hand">Küfür filtresi: elle — sadece sizin işaretledikleriniz bipleniyor, video taranmıyor</string>
-    <string name="censor_by_hand_badge">Elle işaretleme</string>
-    <string name="mark_hint">Küfrü işaretle (basılı tut)</string>
-    <string name="mark_holding">İşaretleniyor…</string>
-    <string name="mark_remove">Buradakini sil</string>
     <string name="export_failed">Video işlenemedi — aktarılmadı. Ham haliyle aktarmak için filtreleri kapatın.</string>
 
     <!-- Trafik İhbar köprüsü -->
@@ -272,10 +262,10 @@
     <string name="tour_hold_detail">Parmağını kaldırınca normal hıza dönüyor.</string>
 
     <string name="tour_face_detail">Dışa aktarılan videoda yüzleri bulanıklaştırır.</string>
-    <string name="tour_plate_detail">Plakaları bulanıklaştırır. Uzun basmak hızlı ile titiz arasında geçiş yapar; köşedeki şimşek hızlı olduğunu gösterir.</string>
+    <string name="tour_plate_detail">Dışa aktarılan videoda plakaları bulanıklaştırır.</string>
     <string name="tour_watermark_detail">Videoya hesap filigranı basar; rengini ve yerini Ayarlar\'dan seçersin. Oynatıcıda da görünür: burada ne görüyorsan dışa aktarılan da odur.</string>
     <string name="tour_subtitles_detail">Konuşmayı yazıya döküp videoya basar; biçimini Ayarlar\'dan seçersin. Video oynarken de görünür.</string>
-    <string name="tour_censor_detail">Küfürleri bipler. Uzun basmak otomatik ile elle arasında geçiş yapar; ilk açılışta model dosyalarını indirir.</string>
+    <string name="tour_censor_detail">Konuşmadaki küfürleri bulup dışa aktarılan videoda bipler; ilk açılışta model dosyasını indirir.</string>
     <string name="tour_download_detail">Videoyu seçili filtrelerle telefona kaydeder.</string>
     <string name="tour_story_detail">Videoyu doğrudan Instagram Hikaye düzenleyicisine verir.</string>
     <string name="tour_reels_detail">Videoyu galeriye kaydeder ve caption\'ı panoya kopyalar; Reels\'te videoyu seçip yapıştırırsın.</string>
@@ -291,12 +281,11 @@
     <string name="publish_failed">Sıraya eklenemedi</string>
     <string name="publish_disabled">Bu hesapta API ile paylaşım kapalı</string>
     <string name="settings_publish">Otomatik paylaşım (Instagram API)</string>
-    <string name="settings_publish_hint">Planla\'ya basılan videolar seçtiğin günlerde ve saatlerde, sırayla Reels olarak paylaşılır.</string>
+    <string name="settings_publish_hint">Planla\'ya basılan videolar seçtiğin günlerde ve saatlerde, sırayla ve art arda Reels olarak paylaşılır.</string>
     <string name="settings_publish_button">Planla düğmesini göster</string>
     <string name="settings_publish_days">Günler</string>
     <string name="settings_publish_from">Başlangıç</string>
     <string name="settings_publish_to">Bitiş</string>
-    <string name="settings_publish_interval">İki paylaşım arası</string>
     <string name="settings_publish_save">Kaydet</string>
     <string name="settings_publish_saved">Kaydedildi</string>
     <string name="settings_publish_queue">Sıra</string>
@@ -308,9 +297,11 @@
     <string name="publish_open">Instagram\'da aç</string>
     <string name="publish_remove">Sıradan çıkar</string>
     <string name="publish_no_caption">(açıklamasız)</string>
-    <string name="publish_minutes">%1$d dk</string>
-    <string name="publish_hours">%1$d sa</string>
-    <string name="publish_hours_minutes">%1$d sa %2$d dk</string>
+    <string name="publish_caption_edit">Açıklamayı düzenle</string>
+    <string name="publish_caption_show">Açıklamayı gör</string>
+    <string name="publish_caption_title">Açıklama</string>
+    <string name="publish_caption_save">Kaydet</string>
+    <string name="publish_caption_saved">Açıklama kaydedildi</string>
     <string-array name="publish_days_short">
         <item>Pzt</item>
         <item>Sal</item>

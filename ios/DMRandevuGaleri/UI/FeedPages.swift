@@ -15,9 +15,8 @@ import Foundation
 /// sayfa bir video.
 ///
 /// Sayfa kimliği "konuşmaAnahtarı#videoSırası" — uydurulmadı, ihbar
-/// işaretlerinin ve elle küfür işaretlerinin ZATEN kullandığı anahtar
-/// (``GalleryViewModel/ihbarKey(_:_:)``, ``ManualMarks``). Üçüncü bir kimlik
-/// biçimi, aynı videonun üç ayrı adı olması demekti.
+/// işaretlerinin ZATEN kullandığı anahtar (``GalleryViewModel/ihbarKey(_:_:)``).
+/// İkinci bir kimlik biçimi, aynı videonun iki ayrı adı olması demekti.
 struct FeedPage: Identifiable, Equatable, Hashable {
     let conversationKey: String
     let mediaIndex: Int

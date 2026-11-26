@@ -14,9 +14,12 @@ final class SettingsStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        // UserDefaults answers `false` for an absent Bool, which happens to be the wanted
-        // default for all three filters — but not for the plate speed, which starts on.
-        defaults.register(defaults: [Key.fastPlates: true])
+        // Kaldırılan iki ayarın eski kayıtları (plaka hızı, elle küfür işaretleme ve işaretlerin
+        // kendileri, video başına bir `marks_…` kaydı): artık okunmuyor, yer tutmasınlar.
+        for key in Key.retired { defaults.removeObject(forKey: key) }
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Key.retiredMarksPrefix) {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     /// Sunucu: cheto.ai, hata ayıklama yapısında `-debug_server` verilmişse o.
@@ -58,13 +61,6 @@ final class SettingsStore {
     var blurPlates: Bool {
         get { defaults.bool(forKey: Key.blurPlates) }
         set { defaults.set(newValue, forKey: Key.blurPlates) }
-    }
-
-    /// Run the plate detector at the smaller input size: quicker, and it finds fewer of the
-    /// smaller plates. On by default while the trade is being lived with.
-    var fastPlates: Bool {
-        get { defaults.bool(forKey: Key.fastPlates) }
-        set { defaults.set(newValue, forKey: Key.fastPlates) }
     }
 
     /// Drift the account handle across every exported video, so a repost still shows whose it is.
@@ -141,15 +137,6 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: Key.censorAudio) }
     }
 
-    /// Whether the censor listens to the video or only beeps what was marked by hand.
-    ///
-    /// Automatic on a clip the recognizer manages; by hand on the ones it does not, where running
-    /// it costs minutes to be told what the operator has already said.
-    var censorByHand: Bool {
-        get { defaults.bool(forKey: Key.censorByHand) }
-        set { defaults.set(newValue, forKey: Key.censorByHand) }
-    }
-
     /// Beep milder insults too, not only outright profanity. Off by default — "manyak" fired on a
     /// clip where nobody swore.
     var censorInsults: Bool {
@@ -164,7 +151,6 @@ final class SettingsStore {
         static let ig = "ig_username"
         static let blurFaces = "blur_faces"
         static let blurPlates = "blur_plates"
-        static let fastPlates = "fast_plates"
         static let watermark = "watermark"
         static let watermarkLook = "watermark_look"
         static let watermarkPlacement = "watermark_placement"
@@ -172,7 +158,9 @@ final class SettingsStore {
         static let subtitleStyle = "subtitle_style"
         static let censorAudio = "censor_audio"
         static let censorInsults = "censor_insults"
-        static let censorByHand = "censor_by_hand"
+        /// Plaka hızı ("hızlı"/"titiz") ve elle küfür işaretleme kaldırıldı; kayıtları açılışta siliniyor.
+        static let retired = ["fast_plates", "censor_by_hand"]
+        static let retiredMarksPrefix = "marks_"
         static let tourBuild = "tour_shown_build"
         static let publishButton = "publish_button"
     }

@@ -234,7 +234,6 @@ fun CaptionSheet(
                                         ExportOptions(
                                             blurFaces = settings.blurFaces,
                                             blurPlates = settings.blurPlates,
-                                            fastPlates = settings.fastPlates,
                                             watermark = settings.activeWatermark(),
                                             subtitles = settings.activeSubtitles(),
                                             speech = SpeechSource(rawMediaUrl, conversation.salonId),
@@ -244,13 +243,6 @@ fun CaptionSheet(
                                             // false oluyordu: operatör "elle" kipini seçip küfürleri
                                             // kendi işaretlediği hâlde bu sayfadan paylaştığında video
                                             // baştan taranıyordu — iOS ikizi geçiriyordu, burası değil.
-                                            censorByHand = settings.censorByHand,
-                                            // The sheet has no view model, so the marks are read the
-                                            // same way the toggles are — straight from the store.
-                                            manualWindows = ServiceLocator.manualMarks.forMedia(
-                                                conversation.key,
-                                                conversation.urls.indexOf(rawMediaUrl).coerceAtLeast(0)
-                                            )
                                         )
                                     ) { shareProgress = it }
                                     // Instagram drops EXTRA_TEXT, so the caption travels via the clipboard —

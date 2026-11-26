@@ -98,13 +98,13 @@ class VideoExporter(
         val finders = buildList<RegionFinder> {
             if (options.blurFaces) add(FaceFinder())
             if (options.blurPlates) {
-                add(PlateFinder(context, PlateFinder.inputSizeFor(options.fastPlates)))
+                add(PlateFinder(context))
             }
         }
 
         // Konuşma bir kez alınıyor ve hem küfür filtresi hem altyazı onu kullanıyor. Sunucudan geliyor
         // (bkz. Transcripts); oynatırken zaten alınmışsa bekleme yok, ama çubukta yine kendi payı var.
-        val listens = options.subtitles != null || (options.censorAudio && !options.censorByHand)
+        val listens = options.subtitles != null || options.censorAudio
 
         // The analysis passes share the run-up to the encode. One alone takes the whole of it, so
         // switching the others off leaves the old numbers alone.
@@ -147,8 +147,6 @@ class VideoExporter(
                 audioCensor.analyze(
                     input,
                     tiersFor(options),
-                    options.manualWindows,
-                    byHand = options.censorByHand,
                     words = words
                 ) { percent ->
                     onProgress(speechFloor + percent * (censorFloor - speechFloor) / 100)

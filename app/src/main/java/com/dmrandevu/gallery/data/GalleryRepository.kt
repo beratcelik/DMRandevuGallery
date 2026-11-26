@@ -31,7 +31,7 @@ class GalleryRepository(
     private val session: SessionStore
 ) {
 
-    // encodeDefaults: gönderilen bir pencere varsayılana eşit alanları (21:00, 60 dk) da taşımalı.
+    // encodeDefaults: gönderilen bir pencere varsayılana eşit alanları (09:00, 21:00) da taşımalı.
     // Kapalıyken "Kaydet" yalnızca değişen alanları yolluyordu ve sunucu eksik saati geçersiz sayıyordu.
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -312,6 +312,18 @@ class GalleryRepository(
             json.decodeFromString<PublishState>(response.requirePublishBody())
         }
     }
+
+    /** Sıradaki bir videonun açıklamasını değiştirir. Paylaşım başlamışsa sunucu 409 ile reddediyor. */
+    suspend fun updatePublishCaption(igId: String, itemId: String, caption: String): PublishState =
+        withContext(Dispatchers.IO) {
+            val url = "$base/admin/gallery-publish/queue/$itemId".toHttpUrl().newBuilder()
+                .addQueryParameter("igId", igId)
+                .build()
+            val body = org.json.JSONObject().put("caption", caption).toString().toRequestBody(JSON_MEDIA_TYPE)
+            client.newCall(Request.Builder().url(url).patch(body).build()).execute().use { response ->
+                json.decodeFromString<PublishState>(response.requirePublishBody())
+            }
+        }
 
     /**
      * Paylaşım yollarının cevabı. 403 `not_enabled` ve 404 (bu yolu bilmeyen eski sunucu) aynı

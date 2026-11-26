@@ -77,7 +77,7 @@ final class VideoExportTests: XCTestCase {
         let result = try await exporter.export(
             input: input,
             output: output,
-            options: ExportOptions(blurPlates: true, fastPlates: false)
+            options: ExportOptions(blurPlates: true)
         ) { _ in }
 
         guard case .exported(let url, let covered, _) = result, let covered, !covered.isEmpty else {

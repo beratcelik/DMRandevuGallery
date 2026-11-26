@@ -299,6 +299,18 @@ final class GalleryRepository {
         return try decodePublish(PublishState.self, data, response)
     }
 
+    /// Sıradaki bir videonun açıklamasını değiştirir. Paylaşım başlamışsa sunucu 409 ile reddediyor.
+    func updatePublishCaption(igId: String, itemId: String, caption: String) async throws -> PublishState {
+        var request = URLRequest(url: try require(endpoint(
+            "/admin/gallery-publish/queue/\(itemId)", query: [URLQueryItem(name: "igId", value: igId)]
+        )))
+        request.httpMethod = "PATCH"
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["caption": caption])
+        let (data, response) = try await session.data(for: request)
+        return try decodePublish(PublishState.self, data, response)
+    }
+
     /// Paylaşım yollarının cevabı. 403 `not_enabled` ve 404 (bu yolu bilmeyen eski sunucu) aynı
     /// şey: bu hesapta düğme olmamalı. Gerisi sunucunun Türkçe cümlesiyle ``PublishFailedError``.
     private func decodePublish<T: Decodable>(_ type: T.Type, _ data: Data, _ response: URLResponse) throws -> T {

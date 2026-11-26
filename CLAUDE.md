@@ -84,7 +84,7 @@ The paths below are Android paths. iOS mirrors them under `ios/DMRandevuGaleri/`
   - Once a player has been given video effects (the watermark preview), it is committed to the GL pipeline. It must not pre-buffer, and it is replaced rather than reused.
 - **`media/`**: `Downloader` calls `VideoExporter`, which applies `ExportOptions`. The options are:
   - face blur: ML Kit on Android, Vision on iOS
-  - plate blur: `assets/models/plate-detector.onnx` on Android, `PlateDetector640/416.mlpackage` on iOS. Both use the same weights, which are licensed **AGPL-3.0**.
+  - plate blur: `assets/models/plate-detector.onnx` on Android, `PlateDetector416.mlpackage` on iOS. Both use the same weights, which are licensed **AGPL-3.0**.
   - a wandering watermark
   - a profanity beep (`censor/`)
 

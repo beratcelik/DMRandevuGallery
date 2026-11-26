@@ -1,7 +1,12 @@
 import SwiftUI
 
 /// Ayarlar'daki "Otomatik paylaşım" bölümü: Planla düğmesini gösterme anahtarı, pencere (günler,
-/// saatler, iki paylaşım arası) ve sıra. Android ikizi: `ui/PublishSection.kt`.
+/// saatler) ve sıra. Android ikizi: `ui/PublishSection.kt`.
+///
+/// İKİ PAYLAŞIM ARASI YOK: sıradakiler pencere açıkken art arda paylaşılıyor; seçici kalktı.
+/// SIRADA PAYLAŞILANLAR YOK: liste uzadıkça onlarla doluyordu (sunucu da artık göndermiyor).
+/// AÇIKLAMA: satırda yalnızca ilk satırı görünüyor; tamamı, sırada bekleyende düzenlenebilir hâlde,
+/// ``PublishCaptionSheet``'te.
 ///
 /// NEDEN "KAYDET" DÜĞMESİ, her değişiklikte kayıt değil: bir günü kapatıp açmak ya da saati kaydırmak
 /// birkaç dokunuş sürüyor; her biri sunucuya gitseydi zamanlayıcı ara hâllerden birine göre bir
@@ -15,16 +20,14 @@ struct PublishSection: View {
     let state: PublishState
     let onSessionLost: () -> Void
 
-    /// İki paylaşım arası için sunulan süreler (dakika); sunucu 15 dk ile 24 sa arasını kabul ediyor.
-    private static let intervals = [15, 30, 45, 60, 90, 120, 180, 240, 360, 720, 1440]
-
     @State private var days: Set<Int>
     @State private var start: Int
     @State private var end: Int
-    @State private var interval: Int
     @State private var busy = false
     @State private var message: String?
     @State private var messageIsError = false
+    /// Açıklaması açık olan satır (nil: sayfa kapalı).
+    @State private var captionItem: PublishItem?
     @Environment(\.openURL) private var openURL
 
     init(model: GalleryViewModel, state: PublishState, onSessionLost: @escaping () -> Void) {
@@ -34,11 +37,10 @@ struct PublishSection: View {
         _days = State(initialValue: Set(state.window.days))
         _start = State(initialValue: state.window.startHour)
         _end = State(initialValue: state.window.endHour)
-        _interval = State(initialValue: state.window.intervalMinutes)
     }
 
     private var draft: PublishWindow {
-        PublishWindow(days: days.sorted(), startHour: start, endHour: end, intervalMinutes: interval)
+        PublishWindow(days: days.sorted(), startHour: start, endHour: end)
     }
 
     var body: some View {
@@ -84,10 +86,6 @@ struct PublishSection: View {
             Picker(Strings.settingsPublishTo, selection: $end) {
                 ForEach((start + 1)...24, id: \.self) { Text(String(format: "%02d:00", $0)).tag($0) }
             }
-            Picker(Strings.settingsPublishInterval, selection: $interval) {
-                ForEach(Self.intervals, id: \.self) { Text(Strings.publishInterval($0)).tag($0) }
-            }
-
             Button(Strings.settingsPublishSave) {
                 run(success: Strings.settingsPublishSaved) { try await model.savePublishWindow(draft) }
             }
@@ -113,6 +111,17 @@ struct PublishSection: View {
             }
         }
         .task { await model.refreshPublish() }
+        .sheet(item: $captionItem) { item in
+            PublishCaptionSheet(
+                item: item,
+                onSave: { caption in
+                    try await model.updatePublishCaption(item.id, caption: caption)
+                    message = Strings.publishCaptionSaved
+                    messageIsError = false
+                },
+                onSessionLost: onSessionLost
+            )
+        }
     }
 
     @ViewBuilder
@@ -128,6 +137,12 @@ struct PublishSection: View {
                 Text(error).font(.footnote).foregroundStyle(.red)
             }
             HStack {
+                if !item.caption.isEmpty {
+                    Button(item.captionEditable ? Strings.publishCaptionEdit : Strings.publishCaptionShow) {
+                        captionItem = item
+                    }
+                    .accessibilityIdentifier("publishCaption")
+                }
                 if !item.isPublishing {
                     Button(Strings.publishRemove, role: .destructive) {
                         run(success: nil) { try await model.removeFromPublishQueue(item.id) }
@@ -173,6 +188,90 @@ struct PublishSection: View {
             } catch {
                 message = Strings.publishFailed
                 messageIsError = true
+            }
+        }
+    }
+}
+
+/// Sıradaki bir videonun açıklamasının tamamı. Sırada bekliyorsa düzenlenip kaydediliyor; paylaşım
+/// başlamışsa ya da başarısız olduysa yalnızca okunuyor.
+///
+/// NEDEN AYRI BİR SAYFA: satırda açıklamanın yalnızca ilk satırı sığıyor ve sahip, sıraya aldığı
+/// bir Reels'in açıklamasını paylaşılmadan önce kontrol edemiyordu.
+private struct PublishCaptionSheet: View {
+
+    let item: PublishItem
+    let onSave: (String) async throws -> Void
+    let onSessionLost: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var saving = false
+    @State private var failure: String?
+    @FocusState private var focused: Bool
+
+    init(item: PublishItem, onSave: @escaping (String) async throws -> Void, onSessionLost: @escaping () -> Void) {
+        self.item = item
+        self.onSave = onSave
+        self.onSessionLost = onSessionLost
+        _text = State(initialValue: item.caption)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 8) {
+                if item.captionEditable {
+                    TextEditor(text: $text)
+                        .focused($focused)
+                        .scrollContentBackground(.hidden)
+                        .padding(8)
+                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityIdentifier("publishCaptionEditor")
+                } else {
+                    ScrollView {
+                        Text(item.caption)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if let failure {
+                    Text(failure).font(.footnote).foregroundStyle(.red)
+                }
+            }
+            .padding()
+            .navigationTitle(Strings.publishCaptionTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Strings.cancel) { dismiss() }
+                }
+                if item.captionEditable {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(Strings.publishCaptionSave) { save() }
+                            .disabled(saving || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || text == item.caption)
+                            .accessibilityIdentifier("publishCaptionSave")
+                    }
+                }
+            }
+        }
+    }
+
+    private func save() {
+        saving = true
+        failure = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await onSave(text)
+                dismiss()
+            } catch is UnauthorizedError {
+                onSessionLost()
+                dismiss()
+            } catch let error as PublishFailedError {
+                failure = error.serverMessage ?? Strings.publishFailed
+            } catch {
+                failure = Strings.publishFailed
             }
         }
     }

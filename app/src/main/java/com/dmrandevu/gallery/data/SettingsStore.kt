@@ -16,6 +16,13 @@ import com.dmrandevu.gallery.media.watermark.WatermarkStyle
  */
 class SettingsStore(private val prefs: SharedPreferences, private val allowServerOverride: Boolean = false) {
 
+    init {
+        // Kaldırılan iki ayarın eski kayıtları (plaka hızı, elle küfür işaretleme ve işaretlerin
+        // kendileri, video başına bir `marks_…` kaydı): artık okunmuyor, yer tutmasınlar.
+        val retired = prefs.all.keys.filter { it in RETIRED_KEYS || it.startsWith(RETIRED_MARKS_PREFIX) }
+        if (retired.isNotEmpty()) prefs.edit { retired.forEach { remove(it) } }
+    }
+
     /** Sunucu: [DEFAULT_BASE_URL], hata ayıklama yapısında elle verilmişse o. */
     val baseUrl: String
         get() = serverOverride ?: DEFAULT_BASE_URL
@@ -43,30 +50,12 @@ class SettingsStore(private val prefs: SharedPreferences, private val allowServe
         set(value) = prefs.edit { putBoolean(KEY_BLUR_PLATES, value) }
 
     /**
-     * Run the plate detector at the smaller input size: about 40% quicker, and it finds roughly
-     * two thirds as many plates. On by default while the trade is being lived with.
-     */
-    var fastPlates: Boolean
-        get() = prefs.getBoolean(KEY_FAST_PLATES, DEFAULT_FAST_PLATES)
-        set(value) = prefs.edit { putBoolean(KEY_FAST_PLATES, value) }
-
-    /**
      * Beep over Turkish swearing in every exported video. Off by default: it needs a third of a
      * gigabyte of models downloaded before it can do anything.
      */
     var censorAudio: Boolean
         get() = prefs.getBoolean(KEY_CENSOR_AUDIO, DEFAULT_CENSOR_AUDIO)
         set(value) = prefs.edit { putBoolean(KEY_CENSOR_AUDIO, value) }
-
-    /**
-     * Whether the censor listens to the video or only beeps what was marked by hand.
-     *
-     * Automatic on a clip the recognizer manages; by hand on the ones it does not, where running
-     * it costs minutes to be told what the operator has already said.
-     */
-    var censorByHand: Boolean
-        get() = prefs.getBoolean(KEY_CENSOR_BY_HAND, DEFAULT_CENSOR_BY_HAND)
-        set(value) = prefs.edit { putBoolean(KEY_CENSOR_BY_HAND, value) }
 
     /**
      * Beep milder insults too, not only outright profanity. Off by default — the spike had
@@ -156,11 +145,9 @@ class SettingsStore(private val prefs: SharedPreferences, private val allowServe
         const val DEFAULT_IG_ACCOUNT = ""
         const val DEFAULT_BLUR_FACES = false
         const val DEFAULT_BLUR_PLATES = false
-        const val DEFAULT_FAST_PLATES = true
         const val DEFAULT_WATERMARK = false
         const val DEFAULT_CENSOR_AUDIO = false
         const val DEFAULT_CENSOR_INSULTS = false
-        const val DEFAULT_CENSOR_BY_HAND = false
         private const val KEY_SERVER_OVERRIDE = "debug_server"
         private const val KEY_LEGACY_BASE_URL = "base_url"
         private const val KEY_LEGACY_ADMIN = "admin_username"
@@ -168,7 +155,6 @@ class SettingsStore(private val prefs: SharedPreferences, private val allowServe
         private const val KEY_IG = "ig_username"
         private const val KEY_BLUR_FACES = "blur_faces"
         private const val KEY_BLUR_PLATES = "blur_plates"
-        private const val KEY_FAST_PLATES = "fast_plates"
         private const val KEY_WATERMARK = "watermark"
         private const val KEY_WATERMARK_LOOK = "watermark_look"
         private const val KEY_WATERMARK_PLACEMENT = "watermark_placement"
@@ -177,7 +163,10 @@ class SettingsStore(private val prefs: SharedPreferences, private val allowServe
         private const val KEY_TOUR_BUILD = "tour_shown_build"
         private const val KEY_CENSOR_AUDIO = "censor_audio"
         private const val KEY_CENSOR_INSULTS = "censor_insults"
-        private const val KEY_CENSOR_BY_HAND = "censor_by_hand"
         private const val KEY_PUBLISH_BUTTON = "publish_button"
+
+        /** Plaka hızı ("hızlı"/"titiz") ve elle küfür işaretleme kaldırıldı; kayıtları açılışta siliniyor. */
+        private val RETIRED_KEYS = setOf("fast_plates", "censor_by_hand")
+        private const val RETIRED_MARKS_PREFIX = "marks_"
     }
 }

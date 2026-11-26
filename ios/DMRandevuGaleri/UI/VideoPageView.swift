@@ -82,10 +82,6 @@ struct VideoPageView: View {
     @State private var subtitlesAskedHere = false
     /// True only while the server is being asked for a fresh link.
     @State private var refreshing = false
-    /// Where the video was when the mark button went down, or nil when nothing is being marked.
-    @State private var markingFrom: Int64?
-    /// The censor tone, played over the video while a marked stretch goes past.
-    @State private var beeps = BeepPlayer()
 
     /// Counts out the press before fast playback starts, and is cancelled if the finger lifts or
     /// wanders first.
@@ -165,9 +161,9 @@ struct VideoPageView: View {
             header
             railLayer
 
-            // The scrubber stays up while the filter is on. Marking is aiming at a moment, and
-            // a bar that hides itself three seconds in is no use for that.
-            if controlsShown || model.censorAudio {
+            // İnce bant, eylem şeridinin hemen üstünde. Ray ve geri al çipi bu bandın üstünde SABİT
+            // duruyor (``chromeBottomPadding``): çubuk açılıp kapanınca hiçbir şey kıpırdamıyor.
+            if controlsShown {
                 VStack {
                     Spacer()
                     VideoScrubber(
@@ -182,59 +178,20 @@ struct VideoPageView: View {
                             playerManager.playerHolding(page.id)?.seek(to: target)
                             scrubbing = false
                             showControls()
-                        },
-                        marks: marks
-                    )
-                    .padding(.bottom, 92 + chromeInsets.bottom)
-                }
-            }
-
-            if model.censorAudio {
-                VStack {
-                    Spacer()
-                    MarkButton(
-                        marking: markingFrom != nil,
-                        onPress: {
-                            // Where the video is now, not where the finger went down on screen.
-                            markingFrom = positionMS
-                            showControls()
-                        },
-                        onRelease: {
-                            let from = markingFrom
-                            markingFrom = nil
-                            if let from, positionMS > from {
-                                model.addMark(
-                                    conversationKey: conversation.key,
-                                    mediaIndex: currentIndex,
-                                    window: CensorWindow(
-                                        startUs: from * 1_000, endUs: positionMS * 1_000
-                                    )
-                                )
-                            }
-                            showControls()
-                        },
-                        onRemove: {
-                            model.removeMark(
-                                conversationKey: conversation.key,
-                                mediaIndex: currentIndex,
-                                atUs: positionMS * 1_000
-                            )
-                            showControls()
                         }
                     )
-                    .padding(.bottom, 140 + chromeInsets.bottom)
+                    .padding(.bottom, Self.actionBarHeight + chromeInsets.bottom)
                 }
             }
 
             ihbarChip
             undoChip
             // Durum yazısı kartın dışında, sürükleme katmanının üstünde: "yeniden dene" dokunulabilsin.
-            if isActivePage && model.subtitles && (subtitleWords == nil || subtitleFailed) {
+            if isActivePage && model.subtitles && subtitleFailed {
                 SubtitlePlaybackOverlay(
                     player: nil,
                     cues: nil,
                     style: model.subtitleStyle,
-                    loading: !subtitleFailed,
                     failed: subtitleFailed,
                     onRetry: { subtitleAttempt += 1 }
                 )
@@ -250,11 +207,6 @@ struct VideoPageView: View {
             asked: speechAsked || subtitlesAskedHere
         )) { await loadSubtitles() }
         .task(id: SpeechKey(active: isActivePage, paused: paused, url: currentRawURL)) { await countWatchedTime() }
-        .onChange(of: insideMark) { _, inside in
-            playerManager.setDucked(key: page.id, ducked: inside)
-            if inside { beeps.start() } else { beeps.stop() }
-        }
-        .onDisappear { beeps.stop() }
         .onChange(of: paused) { _, value in
             guard isActivePage else { return }
             playerManager.setPaused(key: page.id, paused: value)
@@ -289,25 +241,6 @@ struct VideoPageView: View {
 
     // MARK: - Video
 
-    /// Every stretch marked by hand on the video on screen.
-    private var marks: [CensorWindow] {
-        // markRevision is read so the view redraws when a mark is added or taken off; the marks
-        // themselves live in preferences rather than in state.
-        _ = model.markRevision
-        return model.manualMarks(
-            conversationKey: conversation.key, mediaIndex: currentIndex
-        )
-    }
-
-    /// Whether the playhead is inside something marked — including the mark being made right now,
-    /// which is the moment the operator most wants to hear.
-    private var insideMark: Bool {
-        guard model.censorAudio, isActivePage, !paused else { return false }
-        if markingFrom != nil { return true }
-        let now = positionMS * 1_000
-        return marks.contains { now >= $0.startUs && now <= $0.endUs }
-    }
-
     /// Karar yüzeyi: parmağı izleyen bir KART.
     ///
     /// ─── NEDEN KART ────────────────────────────────────────────────────────
@@ -337,7 +270,6 @@ struct VideoPageView: View {
                             player: playerManager.playerHolding(page.id),
                             cues: subtitleCues,
                             style: model.subtitleStyle,
-                            loading: false,
                             failed: false,
                             onRetry: {}
                         )
@@ -659,7 +591,7 @@ struct VideoPageView: View {
             .padding(.horizontal, 12)
             .padding(
                 .bottom,
-                ihbarBottomPadding + chromeInsets.bottom
+                chromeBottomPadding + chromeInsets.bottom
                     + (model.pendingDecisions.latest == nil ? 0 : 56)
             )
         }
@@ -815,46 +747,18 @@ struct VideoPageView: View {
             }
             .accessibilityIdentifier("toggleFaces")
 
-            // Tap switches the filter; holding switches how hard it looks. Tucked behind a long
-            // press because it is a knob to set once, not one to reach for daily.
-            ZStack(alignment: .bottomTrailing) {
-                Image(systemName: "car.fill")
-                    .font(.system(size: Self.toggleGlyph))
-                    .foregroundStyle(.white.opacity(model.blurPlates ? 1 : 0.45))
-                    .frame(width: Self.toggleTouch, height: Self.toggleTouch)
-                if model.fastPlates {
-                    // A bolt on the corner for the quicker setting, nothing for the thorough one
-                    // — so the icon says which of the two the long press left it on.
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.white.opacity(model.blurPlates ? 1 : 0.45))
-                        .padding(.trailing, 4)
-                        .padding(.bottom, 6)
-                }
-            }
-            .contentShape(.rect)
-            .accessibilityIdentifier("togglePlates")
-            .onTapGesture {
+            // TEK PLAKA TARAMASI: hızlı olan. Uzun basınca "titiz"e geçen ikinci tarama vardı; daha
+            // yavaştı ve sahibi hızlının işi gördüğünü söyledi, o yüzden düğme yalnızca açıp kapatıyor.
+            toggle(icon: "car.fill", on: model.blurPlates) {
                 model.setBlurPlates(!model.blurPlates)
                 model.toast = model.blurPlates ? Strings.plateBlurOn : Strings.plateBlurOff
             }
-            .onLongPressGesture(minimumDuration: 0.5) {
-                model.setFastPlates(!model.fastPlates)
-                model.toast = model.fastPlates ? Strings.platesFast : Strings.platesThorough
-            }
+            .accessibilityIdentifier("togglePlates")
 
+            // Bildirim yalnızca açık/kapalı diyor; biçimin ne olduğu Ayarlar'da, düğmede değil.
             toggle(icon: "signature", on: model.watermark) {
                 model.setWatermark(!model.watermark)
-                // "Gezinecek" yalnızca gezinen filigran için doğru; sabit olan başka bir şey söylüyor.
-                model.toast = if !model.watermark {
-                    Strings.watermarkOff
-                } else {
-                    switch model.watermarkStyle.placement {
-                    case .wander: Strings.watermarkOn
-                    case .top: Strings.watermarkOnTop
-                    case .center: Strings.watermarkOnCenter
-                    }
-                }
+                model.toast = model.watermark ? Strings.watermarkOn : Strings.watermarkOff
             }
             .accessibilityIdentifier("toggleWatermark")
 
@@ -869,30 +773,13 @@ struct VideoPageView: View {
             }
             .accessibilityIdentifier("toggleSubtitles")
 
-            // Tap switches the filter; holding switches whether it listens to the video or
-            // only beeps what was marked by hand — the same shape as the plate toggle,
-            // because it is the same kind of choice: a knob to set, not one to reach for.
-            ZStack(alignment: .bottomTrailing) {
-                toggle(
-                    icon: model.censorAudio ? "speaker.slash.fill" : "speaker.wave.2",
-                    on: model.censorAudio,
-                    action: toggleCensor
-                )
-                if model.censorAudio && model.censorByHand {
-                    // A hand on the corner for the by-hand setting, nothing for automatic —
-                    // so the icon says which of the two the long press left it on.
-                    Image(systemName: "hand.tap.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white)
-                        .padding(.trailing, 4)
-                        .padding(.bottom, 6)
-                        .allowsHitTesting(false)
-                }
-            }
-            .onLongPressGesture(minimumDuration: Self.modeHold) {
-                model.setCensorByHand(!model.censorByHand)
-                model.toast = model.censorByHand ? Strings.censorByHand : Strings.censorAuto
-            }
+            // YALNIZCA OTOMATİK: küfürler sunucunun dökümünde (ElevenLabs) bulunuyor. Elle işaretleme
+            // modu vardı; döküm küfürleri iyi yakaladığı için kaldırıldı, düğme yalnızca açıp kapatıyor.
+            toggle(
+                icon: model.censorAudio ? "speaker.slash.fill" : "speaker.wave.2",
+                on: model.censorAudio,
+                action: toggleCensor
+            )
             .accessibilityIdentifier("toggleCensor")
 
         }
@@ -947,8 +834,12 @@ struct VideoPageView: View {
     /// Rayın konumu: alttan çıpalı, sağ kenara yaslı.
     ///
     /// ALTTAN ÇIPALI, ORTADAN DEĞİL: Instagram'da da sütun alt bloğun hizasından yukarı
-    /// diziliyor. Merdiven GERİ AL çipiyle birebir aynı (`ihbarBottomPadding`), biri solda biri
+    /// diziliyor. Merdiven GERİ AL çipiyle birebir aynı (`chromeBottomPadding`), biri solda biri
     /// sağda aynı satırda dursun diye.
+    ///
+    /// SABİT, ÇUBUKLA OYNAMIYOR: eskiden çubuk açılınca ray 92'den 148'e, küfür filtresi açıkken
+    /// 200'e çıkıyordu; ekrana her dokunuşta düğmeler yerinden zıplıyordu. Artık çubuk ince bir bant
+    /// ve ray o bandın üstünde her zaman aynı yerde.
     ///
     /// YUKARIYA TAŞMIYOR: damga (kararın adı) sağ üstte 120'de duruyor ve kart uçarken onun
     /// üstüne çizilen bir ray, kararın parmak kalkmadan okunmasını engellerdi. Ray alt üçte
@@ -960,7 +851,7 @@ struct VideoPageView: View {
                 Spacer()
                 filterToggleStack
             }
-            .padding(.bottom, ihbarBottomPadding + chromeInsets.bottom)
+            .padding(.bottom, chromeBottomPadding + chromeInsets.bottom)
         }
     }
 
@@ -1087,9 +978,8 @@ struct VideoPageView: View {
     /// alma yolunun kararla aynı anda ve aynı ekranda durması gerekiyor.
     /// (İkinci yol: o sayfaya geri kaydırmak.)
     ///
-    /// Ekranın altı katmanlı: eylem şeridi 0-92pt, oynatma çubuğu 92pt, küfür
-    /// işaretleme düğmesi 140pt. Çip o an açık olan en üst katmanın üstüne
-    /// çıkıyor; sabit bir yükseklik, çubuk açıldığı anda üst üste binme demekti.
+    /// Ekranın altı iki katman: eylem şeridi 0-92pt, üstünde oynatma çubuğunun ince
+    /// bandı. Çip, ray gibi, bandın üstünde sabit duruyor; çubuk açılsa da kapansa da.
     @ViewBuilder
     private var undoChip: some View {
         if let queued = model.pendingDecisions.latest {
@@ -1103,7 +993,7 @@ struct VideoPageView: View {
                     Spacer()
                 }
                 .padding(.horizontal, 12)
-                .padding(.bottom, ihbarBottomPadding + chromeInsets.bottom)
+                .padding(.bottom, chromeBottomPadding + chromeInsets.bottom)
             }
         }
     }
@@ -1112,10 +1002,10 @@ struct VideoPageView: View {
         model.ihbarMark(conversationKey: conversation.key, mediaIndex: currentIndex)
     }
 
-    private var ihbarBottomPadding: CGFloat {
-        if model.censorAudio { return 200 }
-        if controlsShown { return 148 }
-        return 92
+    /// Ray, geri al çipi ve hız rozetinin oturduğu yükseklik: eylem şeridi artı çubuğun bandı.
+    /// Hep aynı; çubuğun görünüp görünmemesine bakmıyor.
+    private var chromeBottomPadding: CGFloat {
+        Self.actionBarHeight + VideoScrubber.bandHeight
     }
 
     // MARK: - Playback plumbing
@@ -1400,10 +1290,11 @@ struct VideoPageView: View {
 
     /// The glyph size shared by every filter toggle, and the square each one sits in.
     private static let toggleGlyph: CGFloat = 20
-    /// Long enough not to fire on a tap that switches the filter, short enough to find.
-    private static let modeHold = 0.5
 
     private static let toggleTouch: CGFloat = 40
+
+    /// Alttaki eylem şeridinin yüksekliği (düğmeler ve dikey boşluk); çubuğun bandı bunun üstünde.
+    private static let actionBarHeight: CGFloat = 92
 
     /// Filtre rayındaki simgeler arası dikey boşluk.
     ///
@@ -1545,50 +1436,6 @@ private struct PlaybackRetry: View {
                 }
                 .accessibilityIdentifier("videoRetry")
             }
-        }
-    }
-}
-
-/// Hold while the swearing plays; let go when it stops.
-///
-/// The obvious alternative was dragging a range along the scrubber, which means finding a moment
-/// you have already heard go past. Holding is how the operator experiences the problem: the word
-/// arrives, the thumb goes down, the word ends, the thumb comes up.
-///
-/// Deliberately not the video surface, which already means run-at-triple-speed while held.
-private struct MarkButton: View {
-
-    let marking: Bool
-    let onPress: () -> Void
-    let onRelease: () -> Void
-    let onRemove: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(marking ? Strings.markHolding : Strings.markHint)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .background(
-                    marking ? VideoScrubber.markColour : Color.black.opacity(0.55),
-                    in: Capsule()
-                )
-                // Whether the finger lifted or slid off, the mark ends here — one left open would
-                // keep growing for the rest of the video.
-                .onLongPressGesture(
-                    minimumDuration: .infinity,
-                    perform: {},
-                    onPressingChanged: { pressing in
-                        if pressing { onPress() } else { onRelease() }
-                    }
-                )
-                .accessibilityIdentifier("markButton")
-
-            Button(action: onRemove) {
-                Text(Strings.markRemove).foregroundStyle(.white.opacity(0.8))
-            }
-            .accessibilityIdentifier("markRemove")
         }
     }
 }

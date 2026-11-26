@@ -22,15 +22,13 @@ import Foundation
 /// time on a single queue — two scans at once would each need their own finder.
 final class PlateFinder: RegionFinder, @unchecked Sendable {
 
-    /// What the model was exported at, and where it finds the most.
-    static let defaultInputSize = 640
-
-    /// The quicker setting. On the Android reference clip it scanned in 47 s against 78 s and
-    /// covered 120 sampled moments against 179 — about 40% off the wait for a third of the plates.
-    static let fastInputSize = 416
-
-    /// The size to run at, given whether the quicker setting is wanted.
-    static func inputSize(fast: Bool) -> Int { fast ? fastInputSize : defaultInputSize }
+    /// The size the bundled model runs at.
+    ///
+    /// ONE SIZE, THE QUICK ONE: the model was exported at 640 and a second, 640-square copy shipped
+    /// for a "thorough" setting behind a long press. On the Android reference clip 416 scanned in
+    /// 47 s against 78 s and covered 120 sampled moments against 179; the owner found the quick
+    /// pass does the job, so the setting and the 10 MB second model went.
+    static let inputSize = 416
 
     /// Below the usual quarter, because the model was trained on international plates and is less
     /// sure of Turkish ones — the value the Trafy camera app settled on for the same model and the
@@ -48,13 +46,13 @@ final class PlateFinder: RegionFinder, @unchecked Sendable {
     private let inputSize: Int
     private let context: CIContext
 
-    /// Reused between frames: a 640-square buffer is 1.6 MB and there is one per sample.
+    /// Reused between frames rather than allocated for every sample.
     private let scratch: CVPixelBuffer
 
     /// Everything the model needs, or nil when the bundle is missing it — the caller turns that
     /// into a failed export rather than a quietly unprotected one.
-    init?(fast: Bool, context: CIContext) {
-        let size = Self.inputSize(fast: fast)
+    init?(context: CIContext) {
+        let size = Self.inputSize
         let name = "PlateDetector\(size)"
         guard let url = Bundle.main.url(forResource: name, withExtension: "mlmodelc") else {
             return nil

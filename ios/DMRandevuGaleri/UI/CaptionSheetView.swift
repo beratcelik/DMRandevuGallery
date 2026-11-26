@@ -20,6 +20,9 @@ struct CaptionSheetView: View {
     @State private var shareFile: URL?
     // "Kopyalandı" görünürken true; iki saniye sonra düğme eski hâline dönüyor.
     @State private var justCopied = false
+    /// Sayfanın yüksekliği; açıklama yazılırken tam boy.
+    @State private var detent: PresentationDetent = .medium
+    @FocusState private var explanationFocused: Bool
 
     private let repository = ServiceLocator.repository!
 
@@ -61,6 +64,7 @@ struct CaptionSheetView: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroller in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(Strings.captionTitle)
@@ -99,33 +103,56 @@ struct CaptionSheetView: View {
                     TextField("", text: $explanation, axis: .vertical)
                         .lineLimit(2...4)
                         .textFieldStyle(.roundedBorder)
+                        .focused($explanationFocused)
                         .disabled(generating)
                 }
                 .padding(.top, 8)
 
                 Button(Strings.captionRegenerate) {
+                    explanationFocused = false
                     Task { await generate(explanation.isEmpty ? nil : explanation) }
                 }
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity)
                 .disabled(generating)
+                .id(Self.regenerateAnchor)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 16)
             .padding(.top, 20)
         }
+        .scrollDismissesKeyboard(.interactively)
+        // KLAVYE AÇILINCA: sayfa yarım boyda açılıyor; klavye gelince altta sabit şerit klavyenin
+        // üstüne biniyor ve açıklama alanı ile "Açıklamayla yeniden üret" klavyenin altında
+        // kalıyordu (yalnızca iPhone'da; Android'de sayfa klavyeyle kendiliğinden kayıyor). Yazmaya
+        // başlayınca sayfa tam boya geçiyor, şerit çekiliyor ve görünüm düğmeye kayıyor.
+        .onChange(of: explanationFocused) { _, focused in
+            guard focused else { return }
+            detent = .large
+            Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                withAnimation { scroller.scrollTo(Self.regenerateAnchor, anchor: .bottom) }
+            }
+        }
+        }
         // NEDEN ALTA SABİT: sayfa yarım yükseklikte açılıyor ve büyük "Kopyala" düğmesi gelince
         // "Reels olarak paylaş" ile "Kapat" sayfanın altından taştı — görünmek için kaydırmak
-        // gerekiyordu. Sabit şeritte caption ne kadar uzun olursa olsun, sayfa hangi yükseklikte
-        // durursa dursun ve klavye açıkken bile ikisi de ekranda.
-        .safeAreaInset(edge: .bottom) { actionBar }
-        .presentationDetents([.medium, .large])
+        // gerekiyordu. Sabit şeritte caption ne kadar uzun olursa olsun ve sayfa hangi yükseklikte
+        // durursa dursun ikisi de ekranda. Açıklama yazılırken çekiliyor: klavyenin üstünde yer
+        // kaplayıp yazılan alanı ve "yeniden üret"i örtüyordu.
+        .safeAreaInset(edge: .bottom) {
+            if !explanationFocused { actionBar }
+        }
+        .presentationDetents([.medium, .large], selection: $detent)
         .task { await generate(nil) }
         .sheet(item: Binding(get: { shareFile.map(ShareTarget.init) },
                              set: { shareFile = $0?.url })) { target in
             ShareSheet(items: [target.url])
         }
     }
+
+    /// Klavye açılınca görünümün kaydığı yer.
+    private static let regenerateAnchor = "caption-regenerate"
 
     /// "Kapat" ve "Reels olarak paylaş", sayfanın altında sabit bir şeritte.
     private var actionBar: some View {
@@ -210,19 +237,11 @@ struct CaptionSheetView: View {
                     options: ExportOptions(
                         blurFaces: settings.blurFaces,
                         blurPlates: settings.blurPlates,
-                        fastPlates: settings.fastPlates,
                         watermark: settings.activeWatermark(),
                         subtitles: settings.activeSubtitles(),
                         speech: SpeechSource(mediaURL: rawMediaURL, salonId: conversation.salonId),
                         censorAudio: settings.censorAudio,
-                        censorInsults: settings.censorInsults,
-                        censorByHand: settings.censorByHand,
-                        // The sheet has no view model, so the marks are read the same way the
-                        // toggles are — straight from the store.
-                        manualWindows: ServiceLocator.manualMarks.forMedia(
-                            conversationKey: conversation.key,
-                            mediaIndex: max(conversation.urls.firstIndex(of: rawMediaURL) ?? 0, 0)
-                        )
+                        censorInsults: settings.censorInsults
                     )
                 ) { shareProgress = $0 }
                 // Instagram accepts no caption on any hand-off, so it travels via the clipboard —

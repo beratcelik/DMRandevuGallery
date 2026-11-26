@@ -70,12 +70,16 @@ the preview sits on a plain gradient.
 On the `trafik_cezasi` account only, the action row has a fifth button, **Planla**. It exports the
 video with the filters that are on, generates the Reels caption as the Reels button does, and
 uploads both to the server, which puts the video in a queue. The server then publishes the queue
-to Instagram as Reels, one at a time, inside the window set in **Settings → Otomatik paylaşım**:
-the days of the week, an hour range (Turkish time, end hour excluded) and the least time between
-two posts. There is no posting limit of our own; Instagram's own 24-hour publishing limit makes a
-video wait in the queue rather than fail. The toast says the video's place in the queue and its
-expected time; Settings lists the queue, takes a waiting video back ("Sıradan çıkar") and links a
-published one to Instagram.
+to Instagram as Reels, one at a time and back to back, inside the window set in **Settings →
+Otomatik paylaşım**: the days of the week and an hour range (Turkish time, end hour excluded). The
+next video starts as soon as the last one is published; there used to be an "İki paylaşım arası"
+setting, which the owner had removed (the server still sends `intervalMinutes` for Gallery 1.2,
+and ignores it). There is no posting limit of our own; Instagram's own 24-hour publishing limit
+makes a video wait in the queue rather than fail. The toast says the video's place in the queue
+and its expected time. Settings lists what is waiting and what failed (published videos leave the
+list), takes a waiting video back ("Sıradan çıkar"), and shows a video's whole caption: while it
+is still waiting, the caption can be changed there ("Açıklamayı düzenle",
+`PATCH /admin/gallery-publish/queue/:id`).
 
 If the caption cannot be generated the video is **not** queued: unlike the Reels hand-off, nobody
 looks at it again before it goes out.
@@ -347,6 +351,8 @@ How it works, and why:
   export waits for the same request or takes the finished result, so the operator never waits twice
   and the server never pays twice. A failed request is not kept; the "Altyazı alınamadı" note on the
   video retries on tap. The request outlives a swipe away, so coming back finds the subtitles ready.
+  Waiting is silent: there is no "hazırlanıyor" note, the subtitles simply appear when the words
+  arrive (the owner did not want a background job in front of every video's first seconds).
 - **Asked for at the fifth second, once.** A video's speech is requested by itself only after it has
   played for 5 seconds (`SpeechPrefetch`, paused time not counted): the operator decides in the first
   three seconds whether a video is worth sharing, and two more are the time to act. Asking the moment
@@ -384,7 +390,10 @@ How it works, and why:
 
 A fourth export filter: Turkish swearing is replaced with a beep, while the background sound keeps
 playing underneath. Off by default; the toggle is the speaker icon on the filter rail down the right
-edge. Holding it switches between automatic and by hand.
+edge, and it only switches the filter on and off. There used to be a by-hand mode (hold the toggle,
+then mark the swearing on the scrubber with a hold-to-mark button); Scribe catches the swearing well
+enough that the owner had it removed, together with the scrubber that stayed up while the filter was
+on.
 
 How it works, and why it is built this way:
 
@@ -401,10 +410,7 @@ How it works, and why it is built this way:
 - **The beep is padded by what was measured.** Scribe starts "Amına" at 30.84 s; cutting the audio
   by hand finds the phrase from 30.68 s (the opening consonant). Each word gets 200 ms either side
   and 350 ms after it (`CensorWindows.SPEECH_PAD_US`, `RESIDUAL_ALLOWANCE_US`), which beeps
-  30.64–32.07 s on that clip: the whole 1.1 s phrase in 1.43 s. Heard windows and hand marks are
-  joined without padding them a second time — doing so made it 1.67 s.
-- **By hand needs no server.** In that mode only the stretches the operator marked are beeped and
-  nothing is listened to.
+  30.64–32.07 s on that clip: the whole 1.1 s phrase in 1.43 s.
 - **No transcript, no export.** A transcription that fails fails the export; the filter never
   quietly hands over a video it did not listen to.
 - **Separation is windowed.** Only the censor windows go through the UVR model, so the cost is

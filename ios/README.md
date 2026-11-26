@@ -64,7 +64,7 @@ different answer:
 | Android | iOS | Why |
 | --- | --- | --- |
 | ML Kit face detection | Vision `VNDetectFaceRectanglesRequest` | Built in, so the plate model is the only weight the app ships. |
-| ONNX Runtime + `plate-detector.onnx` | Core ML `PlateDetector640/416.mlpackage` | Same weights (see below), and Core ML reaches the Neural Engine. |
+| ONNX Runtime + `plate-detector.onnx` | Core ML `PlateDetector416.mlpackage` | Same weights (see below), and Core ML reaches the Neural Engine. |
 | media3 `Transformer` + GLSL shader | `AVAssetExportSession` + a Metal Core Image kernel | The kernel is a line-for-line port of the fragment shader. |
 | ExoPlayer `setVideoEffects` | `AVPlayerItem.videoComposition` | Both let the watermark preview run through the very code the export uses. |
 | MediaStore | `PHPhotoLibrary`, album "DMRandevu" | |
@@ -91,7 +91,7 @@ Two behaviours differ on purpose and are worth knowing:
 
 ## The plate model
 
-`Resources/PlateDetector640.mlpackage` and `PlateDetector416.mlpackage` are
+`Resources/PlateDetector416.mlpackage` is
 `morsetechlab/yolov11-license-plate-detection` (nano), converted to Core ML from the same `.pt`
 whose ONNX export the Android app ships — the shipped `plate-detector.onnx` is byte-identical to
 the published `license-plate-finetune-v1n.onnx`, so both platforms run the same weights.
@@ -101,8 +101,9 @@ the same ten anchors above the 0.15 confidence floor at each input size.
 
 **The model is AGPL-3.0, which travels with anything it is shipped in.**
 
-Two fixed sizes rather than one flexible model because the fast/thorough toggle switches between
-them; together they are about the same 20 MB the single ONNX would be.
+One fixed size, 416, the quick one. A 640 copy shipped for a "thorough" setting behind a long press
+on the plate toggle; on the Android reference clip 416 scanned in 47 s against 78 s, the owner found
+the quick pass does the job, and the setting and the 10 MB second model went.
 
 ## Tests
 
