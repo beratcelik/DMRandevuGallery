@@ -172,6 +172,40 @@ final class StoreScreenshots: XCTestCase {
         if turnedOnHere { onScreen("toggleWatermark").tap() }
     }
 
+    /// gallery.cheto.ai'nin oynayan akışları için bir takipçinin ilk sayfası, ekran dışarıdan
+    /// kaydedilirken: önce ~9 sn dokunulmadan (Üç kanal akışı), sonra altyazı ve filigran açık (en
+    /// üstteki telefon). Küfür filtresi açılmıyor: açıkken oynatma denetimleri ve "küfrü işaretle"
+    /// çubuğu ekranda kalıyor. Sonunda hepsi eski hâline dönüyor. Kaydırmıyor; her takipçi için akış
+    /// sunucuda yeniden yazılıyor.
+    @MainActor
+    func testRecordFirstPage() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launch()
+        try signInIfNeeded()
+        let tourDone = app.buttons["Anladım"]
+        if tourDone.waitForExistence(timeout: 8) { tourDone.tap() }
+        XCTAssertTrue(onScreen("customerName").waitForExistence(timeout: 45), "the gallery never loaded")
+        sleep(9)
+        onScreen("toggleSubtitles").tap()
+        sleep(3)
+        let watermarkOn = app.staticTexts["Filigran açık — hesap adı videonun üzerinde gezinecek"]
+        onScreen("toggleWatermark").tap()
+        var turnedOnHere = true
+        if !watermarkOn.waitForExistence(timeout: 3) {
+            turnedOnHere = false
+            sleep(2)
+            onScreen("toggleWatermark").tap()
+        }
+        let status = app.descendants(matching: .any)["subtitleStatus"]
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: status)
+        _ = XCTWaiter().wait(for: [gone], timeout: 90)
+        sleep(14)
+        onScreen("toggleSubtitles").tap()
+        if turnedOnHere { onScreen("toggleWatermark").tap() }
+        sleep(1)
+    }
+
     @MainActor
     private func signInIfNeeded() throws {
         let instagram = app.buttons["loginInstagram"]

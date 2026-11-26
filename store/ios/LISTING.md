@@ -87,7 +87,7 @@ they can be. Each frame is a real app screen or a real export, never a mock-up:
 | 4 | Altyazı | app screen, subtitles while playing |
 | 5 | Küfür bipi | the app's export with the beep, plus the measured beep window |
 | 6 | Filigran | app screen, watermark preview |
-| 7 | Haber metni | app screen, a caption the server really wrote for a demo dash-cam clip |
+| 7 | Açıklama | app screen, a caption the server really wrote from a demo DM conversation and the video (İstanbul/Kadıköy) |
 | 8 | Kanallar | app screen, Settings |
 
 To redo them: run `StoreScreenshots` in the iPhone 17 Pro Max simulator (status bar overridden to

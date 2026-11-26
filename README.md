@@ -357,7 +357,10 @@ How it works, and why:
   background (`Captions`), and `POST /admin/generate-caption` carries the transcript next to the
   follower's message: people in the video often say what happened while the message only says
   "look at this car". When the sheet opens the caption is usually there already; if not, it waits for
-  the same request. A caption regenerated with the operator's own sentence is never cached and also
+  the same request. The server writes it for any kind of page from the DM conversation (both sides)
+  and the speech only, answers in JSON and checks it before it leaves (`utils/captionCheck.js` in
+  the DMRandevu server): talk to the operator, a placeholder or an empty location line is asked for
+  again once with the reasons and refused if it is still not ready to post. A caption regenerated with the operator's own sentence is never cached and also
   gets the speech. A failed transcription does not stop the caption; it is then written from the
   message alone.
 - **Playback draws, export burns, same pixels.** While playing, the subtitle is drawn over the
