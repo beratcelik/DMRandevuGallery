@@ -55,6 +55,8 @@ struct VideoPageView: View {
     /// Reels akışının caption aşamasında mıyız: yüzde bittikten sonraki uzun bekleme.
     @State private var captioning = false
     @State private var captionForURL: String?
+    /// Başlık sayfası açık mı (bkz. ``TitleSheetView``).
+    @State private var titleSheetOpen = false
     /// Belirteci yapıştırma penceresi açık mı, ve içine yazılan metin.
     /// Toplu eleme onayı istenirken kaç video elenecek (nil: pencere kapalı).
 
@@ -233,8 +235,31 @@ struct VideoPageView: View {
             CaptionSheetView(
                 conversation: conversation,
                 rawMediaURL: target.url,
+                title: model.titles[page.id],
                 onSessionLost: model.reportSessionLost,
                 onToast: { model.toast = $0 }
+            )
+        }
+        .sheet(isPresented: $titleSheetOpen) {
+            TitleSheetView(
+                existing: model.titles[page.id],
+                lastStyle: model.titleStyle,
+                watermark: activeWatermark,
+                vertical: model.activeVertical,
+                loadPreviewFrame: { [playerManager, page] in
+                    // Başlığın göründüğü ilk saniyelerden bir kare.
+                    guard let item = playerManager.playerHolding(page.id)?.currentItem else { return nil }
+                    return await PreviewFrame.grab(from: item.asset, at: CMTime(value: 1, timescale: 1))
+                },
+                onSave: { title in
+                    model.setTitle(title, for: page.id)
+                    model.toast = title == nil ? Strings.titleRemoved : Strings.titleAdded
+                    if title != nil {
+                        // Başlık videonun başında beliriyor: efekt hemen görülsün diye video baştan.
+                        playerManager.playerHolding(page.id)?.seek(to: .zero)
+                        paused = false
+                    }
+                }
             )
         }
     }
@@ -272,6 +297,17 @@ struct VideoPageView: View {
                             style: model.subtitleStyle,
                             failed: false,
                             onRetry: {}
+                        )
+                    }
+                }
+                // BAŞLIK DA KARTIN İÇİNDE, altyazıyla aynı gerekçeyle (bkz. TitlePlaybackOverlay).
+                .overlay {
+                    if isActivePage, let title = model.titles[page.id] {
+                        TitlePlaybackOverlay(
+                            player: playerManager.playerHolding(page.id),
+                            title: title,
+                            watermark: activeWatermark,
+                            vertical: model.activeVertical
                         )
                     }
                 }
@@ -773,6 +809,13 @@ struct VideoPageView: View {
             }
             .accessibilityIdentifier("toggleSubtitles")
 
+            // AÇ/KAPA DEĞİL, SAYFA: başlık video başına ve yazılması gerekiyor. Bu videoda başlık
+            // varken düğme parlak; sayfa düzenlemeyi ve kaldırmayı da taşıyor.
+            toggle(icon: "character.textbox", on: model.titles[page.id] != nil) {
+                titleSheetOpen = true
+            }
+            .accessibilityIdentifier("toggleTitle")
+
             // YALNIZCA OTOMATİK: küfürler sunucunun dökümünde (ElevenLabs) bulunuyor. Elle işaretleme
             // modu vardı; döküm küfürleri iyi yakaladığı için kaldırıldı, düğme yalnızca açıp kapatıyor.
             toggle(
@@ -799,6 +842,13 @@ struct VideoPageView: View {
             )
             .allowsHitTesting(false)
         }
+    }
+
+    /// Basılacak filigran; başlık "üstte sabit" bir filigranın altına iniyor. Açık/kapalı ve biçim
+    /// okunuyor ki değişince görünüm yenilensin.
+    private var activeWatermark: Watermark? {
+        _ = model.watermarkStyle
+        return model.watermark ? model.activeWatermark() : nil
     }
 
     /// Kaç müşteri sırada bekliyor.

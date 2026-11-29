@@ -70,24 +70,9 @@ fun SubtitlePlaybackOverlay(
                     withFrameNanos {
                         val p = player() ?: return@withFrameNanos
                         timeUs = p.currentPosition * 1_000
-                        val size = p.videoSize
-                        val format = p.videoFormat
-                        // Ekranda dik durduğu hâliyle: döndürülmüş bir video yan yatık kodlanmış olabilir.
-                        //
-                        // NEDEN BİÇİME DÜŞÜYOR: filigran açıkken oynatıcı efekt hattından geçiyor ve
-                        // videoSize hiç gelmiyor (0x0). Boyut bilinmeyince altyazı hiç çizilmiyordu;
-                        // filigranı açık olan herkes için canlı altyazı yoktu. Biçim, kaynağın kendi
-                        // eni, boyu ve dönüşü; hattan bağımsız.
-                        if (size.width > 0 && size.height > 0) {
-                            val turned = size.unappliedRotationDegrees % 180 != 0
-                            val w = (size.width * size.pixelWidthHeightRatio).roundToInt()
-                            videoWidth = if (turned) size.height else w
-                            videoHeight = if (turned) w else size.height
-                        } else if (format != null && format.width > 0 && format.height > 0) {
-                            val turned = format.rotationDegrees % 180 != 0
-                            val w = (format.width * format.pixelWidthHeightRatio).roundToInt()
-                            videoWidth = if (turned) format.height else w
-                            videoHeight = if (turned) w else format.height
+                        uprightVideoSize(p)?.let { (w, h) ->
+                            videoWidth = w
+                            videoHeight = h
                         }
                     }
                 }
@@ -141,6 +126,30 @@ fun SubtitlePlaybackOverlay(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
+    }
+}
+
+/**
+ * Oynatılan videonun ekranda dik durduğu hâliyle eni ve boyu, ya da henüz bilinmiyorsa null.
+ * Döndürülmüş bir video yan yatık kodlanmış olabilir. Altyazı da başlık da buna göre yerleşiyor.
+ *
+ * NEDEN BİÇİME DÜŞÜYOR: filigran açıkken oynatıcı efekt hattından geçiyor ve videoSize hiç
+ * gelmiyor (0x0). Boyut bilinmeyince altyazı hiç çizilmiyordu; filigranı açık olan herkes için
+ * canlı altyazı yoktu. Biçim, kaynağın kendi eni, boyu ve dönüşü; hattan bağımsız.
+ */
+internal fun uprightVideoSize(player: ExoPlayer): Pair<Int, Int>? {
+    val size = player.videoSize
+    val format = player.videoFormat
+    return if (size.width > 0 && size.height > 0) {
+        val turned = size.unappliedRotationDegrees % 180 != 0
+        val w = (size.width * size.pixelWidthHeightRatio).roundToInt()
+        if (turned) size.height to w else w to size.height
+    } else if (format != null && format.width > 0 && format.height > 0) {
+        val turned = format.rotationDegrees % 180 != 0
+        val w = (format.width * format.pixelWidthHeightRatio).roundToInt()
+        if (turned) format.height to w else w to format.height
+    } else {
+        null
     }
 }
 

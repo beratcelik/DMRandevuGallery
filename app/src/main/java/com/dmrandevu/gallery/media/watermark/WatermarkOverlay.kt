@@ -89,6 +89,18 @@ class WatermarkOverlay(
     }
 
     companion object {
+        /**
+         * [watermark] "üstte sabit" ise etiketin karedeki alt kenarı (yukarıdan, karenin boyuna
+         * oranla), değilse null. Başlık bunun altına iniyor; bkz. [WatermarkLayout.bottomEdge].
+         */
+        fun bottomEdge(watermark: Watermark?, frameWidth: Int, frameHeight: Int): Double? {
+            if (watermark?.style?.placement != WatermarkPlacement.TOP) return null
+            val label = renderLabel(watermark)
+            return WatermarkLayout.bottomEdge(
+                watermark.style.placement, label.width, label.height, frameWidth, frameHeight
+            ).also { label.recycle() }
+        }
+
         /** Şeridin yazı çevresindeki boşluğu, yazı boyuna oranla (iOS'ta 96 pikselde 22). */
         private const val PADDING = 22f / 96f
         private const val CORNER = 0.18f

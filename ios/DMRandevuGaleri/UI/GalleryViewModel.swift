@@ -57,6 +57,25 @@ final class GalleryViewModel {
     private(set) var subtitleStyle: SubtitleStyle
     private(set) var censorAudio: Bool
 
+    /// Videolara konan başlıklar, sayfa kimliğiyle (``FeedPage/id``). Filtrelerden farklı olarak video
+    /// başına: bir başlık o videonun konusunu söylüyor, sonrakine taşınmamalı.
+    ///
+    /// YALNIZCA BELLEKTE: başlık paylaşmadan hemen önce yazılıyor; uygulama kapanınca gitmesi bir
+    /// kayıp değil, ama bir sonraki gün aynı videoda eski bir başlığın sessizce durması olurdu.
+    private(set) var titles: [String: VideoTitle] = [:]
+
+    /// Başlık sayfasının açılışta seçili getirdiği biçim: en son kullanılan.
+    private(set) var titleStyle: TitleStyle
+
+    /// 9:16 dışa aktarma ve dolgusu (Ayarlar). Dışa aktarma ayarı o an okuyor; burada tutulmasının
+    /// nedeni oynatıcıdaki başlık: 9:16 açıkken yatay bir videonun başlığı videonun üstündeki banda
+    /// iniyor, Ayarlar'da değişince sayfa hemen yenilenmeli.
+    private(set) var exportVertical: Bool
+    private(set) var verticalFill: VerticalFill
+
+    /// 9:16 açıksa dolgusu, değilse nil.
+    var activeVertical: VerticalFill? { exportVertical ? verticalFill : nil }
+
     private let igId: String
 
     /// İhbar düğmesinin bu hesapta çizilip çizilmeyeceği.
@@ -200,6 +219,9 @@ final class GalleryViewModel {
         watermarkStyle = settings.watermarkStyle
         subtitles = settings.subtitles
         subtitleStyle = settings.subtitleStyle
+        titleStyle = settings.titleStyle
+        exportVertical = settings.exportVertical
+        verticalFill = settings.verticalFill
         censorAudio = settings.censorAudio
     }
 
@@ -831,6 +853,25 @@ final class GalleryViewModel {
         censorAudio = enabled
     }
 
+    func setExportVertical(_ on: Bool) {
+        settings.exportVertical = on
+        exportVertical = on
+    }
+
+    func setVerticalFill(_ fill: VerticalFill) {
+        settings.verticalFill = fill
+        verticalFill = fill
+    }
+
+    /// `pageID` sayfasının videosuna başlık koyar; nil kaldırır. Biçim bir sonraki başlık için saklanıyor.
+    func setTitle(_ title: VideoTitle?, for pageID: String) {
+        titles[pageID] = title
+        if let title {
+            settings.titleStyle = title.style
+            titleStyle = title.style
+        }
+    }
+
     /// What to burn in, or nil when the watermark is off. Drives preview and export alike.
     func activeWatermark() -> Watermark? {
         settings.activeWatermark()
@@ -846,13 +887,15 @@ final class GalleryViewModel {
             blurPlates: blurPlates,
             watermark: activeWatermark(),
             subtitles: settings.activeSubtitles(),
+            title: conversationKey.flatMap { titles[FeedPage(conversationKey: $0, mediaIndex: mediaIndex).id] },
             speech: conversationKey.flatMap { key in items.first { $0.key == key } }.flatMap { conversation in
                 conversation.urls.indices.contains(mediaIndex)
                     ? SpeechSource(mediaURL: conversation.urls[mediaIndex], salonId: conversation.salonId)
                     : nil
             },
             censorAudio: censorAudio,
-            censorInsults: settings.censorInsults
+            censorInsults: settings.censorInsults,
+            vertical: settings.activeVertical()
         )
     }
 

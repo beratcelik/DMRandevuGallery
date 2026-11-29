@@ -215,7 +215,7 @@ Android app too, and the server stops collecting new videos for an account witho
 ### Settings
 
 The gear in the top-right corner opens **Settings**: the Instagram account and the subscription
-(with "Aboneliği yönet" for Play), **Kanallar**, the watermark and subtitle styles, sign out, the
+(with "Aboneliği yönet" for Play), **Kanallar**, the watermark and subtitle styles, 9:16 export, sign out, the
 privacy policy and terms (`https://cheto.ai/privacy`, `https://cheto.ai/terms`, the same pages
 as the store listings; Play and the App Store both require them to be reachable from inside the
 app), and the version.
@@ -386,6 +386,82 @@ How it works, and why:
 - **No speech means no subtitles, not a failure.** A clip with nothing to say is exported with the
   other filters as usual. A transcription that fails fails the export like any other filter.
 
+## 9:16 export
+
+Settings has "Her zaman 9:16 dışa aktar", off by default. Off, every video leaves the app in its own
+format. On, a video that is already 9:16 is left exactly as it is (no re-encode when nothing else is
+asked for), and any other video is centred, uncropped, in a 9:16 frame whose empty part is black,
+white or the video itself blurred and darkened (`vertical_fill`: `siyah`, `beyaz`, `bulanik`). The
+choice is stored as `export_vertical` / `vertical_fill` and read at export time, so it applies to
+download, Story, Reels, the caption sheet's share and Planla alike. Settings previews it over a still
+of the video on screen.
+
+- **Never cropped, never enlarged.** A landscape, square or 4:5 video spans the frame's width with
+  bars above and below; one taller than 9:16 (a phone screen recording) spans its height with bars at
+  the sides. The frame is at most 1080 wide; the video is only ever scaled down. `VerticalFrame`
+  holds the sizes, tested on both platforms; anything within 1 % of 9:16 counts as 9:16.
+- **The frame comes after the picture, the title after the frame.** Face and plate mosaics,
+  subtitles and the watermark are burned into the video's own picture first, exactly as the player
+  shows them; the frame then adds the fill around it. When the frame leaves bars above and below the
+  video (landscape, square, 4:5), the title is burned last, into the frame, and by itself it sits in
+  the bar just above the video (see "Başlık"). A video taller than 9:16 gets bars at the sides, and
+  its title stays on the picture.
+- **One pass.** Android draws it in a GL effect (`VerticalFrameEffect`): inside the video's rectangle
+  the source, outside it a flat colour or the source scaled to cover the frame and blurred with a 9×9
+  Gaussian kernel. iOS does the same in the Core Image pipeline with `CIGaussianBlur` at the same
+  sigma and sets the composition's render size to the frame.
+
+## Başlık (title)
+
+A headline the operator writes for one video, shown over its first four seconds with an
+eye-catching entrance and burned into the export (download, Story, Reels, the caption sheet's
+share and Planla alike). The "T" button on the filter rail opens a sheet with the text, four styles
+and a preview of the chosen one playing in a loop over a still of the video. The button is bright
+while the video has a title; the same sheet edits and removes it.
+
+- **Köşeli** — the owner's example, a Reels news page: a thick red bar on the left, each line in its
+  own white box with black heavy type. The bar opens from its middle and the boxes slide out from
+  behind it, slowing down; because the boxes cover the bar's right part, it reads as a "[".
+- **Fosforlu** — yellow boxes, black type; each line opens left to right like a highlighter, one
+  after another.
+- **Patlama** — no boxes, large white type with a black outline; the words pop in one by one,
+  overshoot and settle.
+- **Flaş** — centred red boxes, white type; the block slams down from 1.5× size, flashes white on
+  impact and shakes for a moment.
+
+How it works, and why:
+
+- **One title per video, in memory.** Titles are kept by page id (`conversationKey#mediaIndex`) in
+  `GalleryViewModel.titles` and do not carry over to the next video, because a headline describes
+  one video. They are not stored: a title is written just before sharing, and an old one silently
+  coming back on the same video the next day would be worse than losing it. The last style used is
+  stored (`title_style`, ids `koseli`/`fosforlu`/`patlama`/`flas` on both platforms) and comes up
+  selected next time.
+- **Four seconds, from the start.** The example's headline left after about three seconds; the
+  title is the hook, and once the viewer knows what they are watching it gets out of the picture.
+  It runs on the video's own clock, so a looping video shows it again, as Instagram will.
+  `TitleMotion` holds every timing and easing, tested on both platforms.
+- **The operator's line breaks are kept.** "Sonunda Kaynakçılar / Öğrenci çocukları da / İsyan
+  ettirdi!" is broken where it was typed; longer lines wrap at word boundaries (`TitleText`, shared
+  rules with the measuring left to each platform), and anything over four lines, or a word wider
+  than the frame, shrinks the type down to 60 %. Letter case is left as typed (a Turkish "i" is the
+  writer's business).
+- **It finds its own place, or goes where it is dragged.** By default the title sits just under the
+  Reels header (12 % from the top), below a watermark fixed at the top. With 9:16 export on and a
+  video that leaves a bar above it, the title moves into that bar, resting on the video's top edge,
+  if it fits (`TitleLayout.autoTop`); the owner wanted it on the black, not on the picture. The
+  player draws it there too, in the black above the video. The sheet's preview shows the same frame,
+  and the title can be dragged there with a finger; the place is kept with the title as fractions of
+  the frame (`TitlePosition`), clamped so it never leaves the frame, and "Konumu sıfırla" goes back
+  to automatic. Dragging happens only in the preview, never on the playing video, where a sideways
+  swipe reports a violation and a vertical one changes customer.
+- **Playback draws, export burns, same pixels.** As with subtitles, `TitleRenderer` draws the title
+  at the video's own size over the player while it plays and into the export (`TitleOverlay`),
+  placed by `TitleLayout`: just under the Reels header (12 % from the top), or below the watermark
+  when it is fixed at the top, since the watermark is burned over everything. Text is drawn from the
+  glyphs' merged outlines: the system fonts are variable and their glyphs overlap, so stroking the
+  text directly drew black lines inside Patlama's letters.
+
 ## Küfür filtresi (profanity beep)
 
 A fourth export filter: Turkish swearing is replaced with a beep, while the background sound keeps
@@ -443,6 +519,17 @@ window and not outside, and that a clip with speech but no swearing is left comp
 
 `SubtitleExportTest` swaps the server for a fixed word list and checks the subtitles are in the
 picture where `SubtitleLayout` says, and that "kelime kelime" paints the word being said yellow.
+
+`VerticalExportTest` frames a landscape clip (push any 16:9 clip as
+`/sdcard/Android/data/ai.cheto.gallery/files/landscape_test.mp4`) in black, white and blur and checks
+the frame is 1080×1920 with the bars in that fill, that a title stays on the picture, and that an
+already vertical clip is not re-encoded. On iOS the same cases are in `VideoExportTests`, with the
+clip given as `DMRANDEVU_LANDSCAPE_VIDEO`.
+
+`TitleExportTest` exports each title style over `WatermarkExportTest`'s sample clip and checks the
+style's colour is in the title band at 2 s and gone at 4.6 s. It leaves the four exports in the
+app's folder (`adb pull /sdcard/Android/data/ai.cheto.gallery/files/titles/`) for a look at the
+effects frame by frame.
 
 `LandingClipsExport` is not a check but the source of gallery.cheto.ai's demonstrations: it runs
 the five stock clips (`/data/local/tmp/landing/`, see the class comment) through the real export, one

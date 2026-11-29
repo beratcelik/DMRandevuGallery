@@ -4,6 +4,8 @@ struct CaptionSheetView: View {
 
     let conversation: Conversation
     let rawMediaURL: String
+    /// Bu videonun başlığı; paylaşılan videoya da basılıyor.
+    var title: VideoTitle?
     let onSessionLost: () -> Void
     let onToast: (String) -> Void
 
@@ -239,9 +241,11 @@ struct CaptionSheetView: View {
                         blurPlates: settings.blurPlates,
                         watermark: settings.activeWatermark(),
                         subtitles: settings.activeSubtitles(),
+                        title: title,
                         speech: SpeechSource(mediaURL: rawMediaURL, salonId: conversation.salonId),
                         censorAudio: settings.censorAudio,
-                        censorInsults: settings.censorInsults
+                        censorInsults: settings.censorInsults,
+                        vertical: settings.activeVertical()
                     )
                 ) { shareProgress = $0 }
                 // Instagram accepts no caption on any hand-off, so it travels via the clipboard —

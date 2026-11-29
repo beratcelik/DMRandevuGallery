@@ -119,13 +119,13 @@ Three suites:
   `sample.mp4` in the host app's Documents directory, or set `DMRANDEVU_SAMPLE_VIDEO`. Use a clip
   with both a visible face and a visible plate. The face case runs on a device only, because
   Vision's face detector answers "could not create inference context" in the simulator. The
-  subtitle cases swap the server for a fixed word list and run anywhere.
+  subtitle cases swap the server for a fixed word list and run anywhere, as do the title cases.
 - **`DMRandevuGaleriUITests`** — drives the real app: the header and the right-edge filter rail, every toggle, tap
   to pause, press to run fast, the scrubber, vertical paging and the caption sheet. Needs a signed-in
   app (or `DMRANDEVU_USER` / `DMRANDEVU_PASS` for the review demo account, entered through the
-  hidden login behind a long press on the logo) and skips otherwise. `SettingsUITests` and
-  `PublishUITests` run only against a local stand-in server (`DMRANDEVU_MOCK_SERVER`, passed to the
-  app as `-debug_server`).
+  hidden login behind a long press on the logo) and skips otherwise. `SettingsUITests`,
+  `PublishUITests` and `TitleUITests` run only against a local stand-in server
+  (`DMRANDEVU_MOCK_SERVER`, passed to the app as `-debug_server`).
   Swiping forward past a customer queues their deletion, exactly as it does in use.
 
 Run the UI tests in the simulator unless the phone is unlocked and awake — device UI automation

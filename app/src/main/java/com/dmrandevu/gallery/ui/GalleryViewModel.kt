@@ -30,6 +30,9 @@ import com.dmrandevu.gallery.data.toMark
 import com.dmrandevu.gallery.media.ExportOptions
 import com.dmrandevu.gallery.media.speech.SpeechSource
 import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
+import com.dmrandevu.gallery.media.frame.VerticalFill
+import com.dmrandevu.gallery.media.title.TitleStyle
+import com.dmrandevu.gallery.media.title.VideoTitle
 import com.dmrandevu.gallery.media.watermark.Watermark
 import com.dmrandevu.gallery.media.watermark.WatermarkStyle
 import com.dmrandevu.gallery.player.PlaybackFailure
@@ -218,6 +221,31 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
 
     private val _censorAudio = MutableStateFlow(settings.censorAudio)
     val censorAudio: StateFlow<Boolean> = _censorAudio
+
+    /**
+     * Videolara konan başlıklar, sayfa kimliğiyle ([FeedPage.id]). Filtrelerden farklı olarak video
+     * başına: bir başlık o videonun konusunu söylüyor, sonrakine taşınmamalı.
+     *
+     * YALNIZCA BELLEKTE: başlık paylaşmadan hemen önce yazılıyor; uygulama kapanınca gitmesi bir
+     * kayıp değil, ama bir sonraki gün aynı videoda eski bir başlığın sessizce durması olurdu.
+     */
+    private val _titles = MutableStateFlow<Map<String, VideoTitle>>(emptyMap())
+    val titles: StateFlow<Map<String, VideoTitle>> = _titles
+
+    /**
+     * 9:16 dışa aktarma ve dolgusu (Ayarlar). Dışa aktarma ayarı o an okuyor; burada tutulmasının
+     * nedeni oynatıcıdaki başlık: 9:16 açıkken yatay bir videonun başlığı videonun üstündeki banda
+     * iniyor, Ayarlar'da değişince sayfa hemen yenilenmeli.
+     */
+    private val _exportVertical = MutableStateFlow(settings.exportVertical)
+    val exportVertical: StateFlow<Boolean> = _exportVertical
+
+    private val _verticalFill = MutableStateFlow(settings.verticalFill)
+    val verticalFill: StateFlow<VerticalFill> = _verticalFill
+
+    /** Başlık sayfasının açılışta seçili getirdiği biçim: en son kullanılan. */
+    private val _titleStyle = MutableStateFlow(settings.titleStyle)
+    val titleStyle: StateFlow<TitleStyle> = _titleStyle
 
     private val _events = Channel<GalleryEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -981,6 +1009,25 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         _censorAudio.value = enabled
     }
 
+    fun setExportVertical(on: Boolean) {
+        settings.exportVertical = on
+        _exportVertical.value = on
+    }
+
+    fun setVerticalFill(fill: VerticalFill) {
+        settings.verticalFill = fill
+        _verticalFill.value = fill
+    }
+
+    /** [pageId] sayfasının videosuna başlık koyar; null kaldırır. Biçim bir sonraki başlık için saklanıyor. */
+    fun setTitle(pageId: String, title: VideoTitle?) {
+        _titles.value = if (title == null) _titles.value - pageId else _titles.value + (pageId to title)
+        if (title != null) {
+            settings.titleStyle = title.style
+            _titleStyle.value = title.style
+        }
+    }
+
     /** What to burn in, or null when the watermark is off. Drives preview and export alike. */
     fun activeWatermark(): Watermark? = settings.activeWatermark()
 
@@ -990,11 +1037,13 @@ class GalleryViewModel(private val igId: String) : ViewModel() {
         blurPlates = _blurPlates.value,
         watermark = activeWatermark(),
         subtitles = settings.activeSubtitles(),
+        title = conversationKey?.let { _titles.value[FeedPage(it, mediaIndex).id] },
         speech = conversationKey?.let { key -> items.firstOrNull { it.key == key } }?.let { conversation ->
             conversation.urls.getOrNull(mediaIndex)?.let { SpeechSource(it, conversation.salonId) }
         },
         censorAudio = _censorAudio.value,
         censorInsults = settings.censorInsults,
+        vertical = settings.activeVertical(),
     )
 
     // ── API ile paylaşım ("Planla") ───────────────────────────────────────────────

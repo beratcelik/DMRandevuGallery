@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SubtitlesOff
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.automirrored.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Theaters
@@ -202,6 +203,18 @@ fun VideoPage(
     val subtitles by viewModel.subtitles.collectAsStateWithLifecycle()
     val subtitleStyle by viewModel.subtitleStyle.collectAsStateWithLifecycle()
     val censorAudio by viewModel.censorAudio.collectAsStateWithLifecycle()
+    val watermarkStyle by viewModel.watermarkStyle.collectAsStateWithLifecycle()
+    // Bu videonun başlığı (video başına; bkz. GalleryViewModel.titles) ve başlık sayfası.
+    val titles by viewModel.titles.collectAsStateWithLifecycle()
+    val pageTitle = titles[page.id]
+    val lastTitleStyle by viewModel.titleStyle.collectAsStateWithLifecycle()
+    var titleSheetOpen by remember(page.id) { mutableStateOf(false) }
+    // Başlık "üstte sabit" bir filigranın altına iniyor; hangisinin basılacağı buradan.
+    val activeWatermark = remember(watermark, watermarkStyle) { viewModel.activeWatermark() }
+    // 9:16 açıkken yatay bir videonun başlığı videonun üstündeki banda iniyor (bkz. titleStage).
+    val exportVertical by viewModel.exportVertical.collectAsStateWithLifecycle()
+    val verticalFill by viewModel.verticalFill.collectAsStateWithLifecycle()
+    val activeVertical = verticalFill.takeIf { exportVertical }
     // Non-null only while the models are coming down, which is a one-off on first use.
     var censorDownload by remember { mutableStateOf<Int?>(null) }
     // True only while the server is being asked for a fresh link.
@@ -669,6 +682,17 @@ fun VideoPage(
                     )
                 }
 
+                // BAŞLIK DA KARTIN İÇİNDE, altyazıyla aynı gerekçeyle (bkz. TitlePlaybackOverlay).
+                if (isActivePage && pageTitle != null) {
+                    TitlePlaybackOverlay(
+                        player = { playerManager.playerHolding(page.id) },
+                        title = pageTitle,
+                        watermark = activeWatermark,
+                        vertical = activeVertical,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
+
                 // DAMGA KARTIN İÇİNDE: kartla birlikte eğiliyor ve onunla
                 // uçuyor. Kartın dışında, sabit dururken bir arayüz etiketi gibi
                 // görünüyordu; üstüne yapıştırılmış bir mühür gibi durması,
@@ -895,6 +919,18 @@ fun VideoPage(
                     imageVector = if (subtitles) Icons.Filled.Subtitles else Icons.Filled.SubtitlesOff,
                     contentDescription = stringResource(R.string.subtitles_toggle),
                     tint = if (subtitles) Color.White else Color.White.copy(alpha = 0.45f)
+                )
+            }
+            // AÇ/KAPA DEĞİL, SAYFA: başlık video başına ve yazılması gerekiyor. Bu videoda başlık
+            // varken düğme parlak; sayfa düzenlemeyi ve kaldırmayı da taşıyor.
+            IconButton(
+                modifier = Modifier.size(FILTER_TOGGLE),
+                onClick = { titleSheetOpen = true }
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Title,
+                    contentDescription = stringResource(R.string.title_toggle),
+                    tint = if (pageTitle != null) Color.White else Color.White.copy(alpha = 0.45f)
                 )
             }
             Box(
@@ -1292,7 +1328,29 @@ fun VideoPage(
             rawMediaUrl = rawUrl,
             onSessionLost = viewModel::reportSessionLost,
             onDismiss = { captionForUrl = null },
-            toaster = toaster
+            toaster = toaster,
+            title = pageTitle
+        )
+    }
+
+    if (titleSheetOpen) {
+        TitleSheet(
+            existing = pageTitle,
+            lastStyle = lastTitleStyle,
+            watermark = activeWatermark,
+            vertical = activeVertical,
+            loadPreviewFrame = { currentProxyUrl?.let { grabPreviewFrame(it, TITLE_PREVIEW_AT_MS) } },
+            onSave = { title ->
+                viewModel.setTitle(page.id, title)
+                titleSheetOpen = false
+                toaster.show(if (title != null) R.string.title_added else R.string.title_removed)
+                if (title != null) {
+                    // Başlık videonun başında beliriyor: efekt hemen görülsün diye video baştan.
+                    playerManager.playerHolding(page.id)?.seekTo(0)
+                    paused = false
+                }
+            },
+            onDismiss = { titleSheetOpen = false }
         )
     }
 
@@ -1439,6 +1497,9 @@ private suspend fun captionOrNull(
 }
 
 private val FILTER_TOGGLE = 42.dp
+
+/** Başlık sayfasının önizleme karesi: başlığın göründüğü ilk saniyelerden biri. */
+private const val TITLE_PREVIEW_AT_MS = 1_000L
 
 /** Alttaki eylem şeridinin yüksekliği (düğmeler ve dikey boşluk); çubuğun bandı bunun üstünde. */
 private val ACTION_BAR_HEIGHT = 92.dp

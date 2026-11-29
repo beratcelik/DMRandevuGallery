@@ -145,6 +145,8 @@ fun GalleryScreen(
     val watermarkStyle by viewModel.watermarkStyle.collectAsStateWithLifecycle()
     val subtitles by viewModel.subtitles.collectAsStateWithLifecycle()
     val subtitleStyle by viewModel.subtitleStyle.collectAsStateWithLifecycle()
+    val exportVertical by viewModel.exportVertical.collectAsStateWithLifecycle()
+    val verticalFill by viewModel.verticalFill.collectAsStateWithLifecycle()
     LaunchedEffect(watermark, watermarkStyle, playerManager) {
         playerManager.setWatermark(viewModel.activeWatermark())
     }
@@ -326,6 +328,10 @@ fun GalleryScreen(
                     subtitlesOn = subtitles,
                     subtitleStyle = subtitleStyle,
                     onSubtitleStyle = viewModel::setSubtitleStyle,
+                    verticalOn = exportVertical,
+                    verticalFill = verticalFill,
+                    onVertical = viewModel::setExportVertical,
+                    onVerticalFill = viewModel::setVerticalFill,
                     publishSection = viewModel.publishState?.takeIf { it.enabled }?.let { state ->
                         {
                             PublishSection(

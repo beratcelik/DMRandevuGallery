@@ -1,6 +1,7 @@
 package com.dmrandevu.gallery.media
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -29,9 +30,14 @@ import com.dmrandevu.gallery.media.censor.CensorPlan
 import com.dmrandevu.gallery.media.censor.CensorWindow
 import com.dmrandevu.gallery.media.censor.PatchingAudioProcessor
 import com.dmrandevu.gallery.media.censor.ProfanityLexicon
+import com.dmrandevu.gallery.media.frame.VerticalFrame
+import com.dmrandevu.gallery.media.frame.VerticalFrameEffect
 import com.dmrandevu.gallery.media.speech.Transcriber
 import com.dmrandevu.gallery.media.subtitle.SubtitleCues
 import com.dmrandevu.gallery.media.subtitle.SubtitleOverlay
+import com.dmrandevu.gallery.media.title.TitleCanvas
+import com.dmrandevu.gallery.media.title.TitleOverlay
+import com.dmrandevu.gallery.media.title.titleStage
 import com.dmrandevu.gallery.media.watermark.WatermarkOverlay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +52,7 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * Re-encodes a video with whatever [ExportOptions] asks for: faces mosaicked, licence plates
- * mosaicked, the account handle drifting across the picture, or any combination.
+ * mosaicked, the account handle drifting across the picture, subtitles, a title, or any combination.
  *
  * Nothing here ever falls back to handing over the untouched video when something was asked for —
  * a silent unprotected export is exactly the failure these options exist to prevent, so a failed
@@ -175,15 +181,35 @@ class VideoExporter(
             // An empty timeline means nothing to cover; adding the effect anyway would re-encode
             // the whole video to change nothing.
             if (blurred != null && !blurred.isEmpty) add(BlurEffect(blurred))
+            // Videonun dik duruşuyla boyu: 9:16 çerçeve ve başlığın yeri buna bakıyor.
+            val (width, height) = if (options.vertical != null || options.title != null) uprightSize(input) else 0 to 0
+            // Zaten 9:16 olan videoda çerçeve hiç yok.
+            val framed = options.vertical?.takeIf { VerticalFrame.plan(width, height) != null }
+            val stage = options.title?.let { titleStage(width, height, options.watermark, framed) }
+            val title = options.title?.let { title ->
+                TitleOverlay(title) { w, h ->
+                    stage?.canvas?.takeIf { it.width == w && it.height == h }
+                        ?: TitleCanvas(w, h, WatermarkOverlay.bottomEdge(options.watermark, w, h))
+                }
+            }
             // Konuşma duyulmadıysa altyazı yok; videonun geri kalanı yine de işleniyor.
             val overlays = buildList<TextureOverlay> {
                 if (options.subtitles != null && !cues.isNullOrEmpty()) {
                     add(SubtitleOverlay(cues, options.subtitles))
                 }
+                // Başlık altyazının üstünde, filigranın altında; "üstte sabit" filigran varsa onun
+                // altına iniyor.
+                if (title != null && stage?.inFrame != true) add(title)
                 // Filigran en üstte: bir altyazı onu örtmesin.
                 options.watermark?.let { add(WatermarkOverlay(it)) }
             }
             if (overlays.isNotEmpty()) add(OverlayEffect(overlays))
+            // 9:16 çerçeve videoya basılanlardan SONRA: mozaik, altyazı ve filigran videonun kendi
+            // karesinde, oynatıcıda görüldüğü gibi; çerçeve yalnızca dolgu ekliyor.
+            framed?.let { add(VerticalFrameEffect(it)) }
+            // Videonun üstünde bant kalıyorsa başlık çerçeveden de SONRA, o banda basılıyor (sahibi
+            // 9:16'yı açınca başlığın siyah alana gelmesini istedi; bkz. TitleLayout.autoTop).
+            if (title != null && stage?.inFrame == true) add(OverlayEffect(listOf(title)))
         }
         val processors = buildList<AudioProcessor> {
             if (plan != null && !plan.isEmpty) add(PatchingAudioProcessor(plan))
@@ -201,6 +227,22 @@ class VideoExporter(
             throw ExportFailedException("Censoring the audio failed", it)
         }
         return Result.Exported(output, blurred, plan?.windows)
+    }
+
+    /** Videonun dik duruşuyla eni ve boyu; okunamazsa 0×0 (çerçeve o zaman eklenmiyor). */
+    private fun uprightSize(file: File): Pair<Int, Int> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            fun meta(key: Int) = retriever.extractMetadata(key)?.toIntOrNull() ?: 0
+            val width = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            val height = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            if (meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 == 0) width to height else height to width
+        } catch (e: Exception) {
+            0 to 0
+        } finally {
+            runCatching { retriever.release() }
+        }
     }
 
     private fun tiersFor(options: ExportOptions) = buildSet {

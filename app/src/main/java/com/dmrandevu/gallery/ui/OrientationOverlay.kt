@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Theaters
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -148,6 +149,7 @@ fun OrientationOverlay(
                 R.string.tour_watermark_detail
             )
             TourRow(Icons.Filled.Subtitles, R.string.subtitles_toggle, R.string.tour_subtitles_detail)
+            TourRow(Icons.Filled.Title, R.string.title_toggle, R.string.tour_title_detail)
             TourRow(
                 Icons.AutoMirrored.Filled.VolumeUp,
                 R.string.censor_audio_toggle,

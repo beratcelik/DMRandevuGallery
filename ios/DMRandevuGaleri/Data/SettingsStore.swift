@@ -97,6 +97,31 @@ final class SettingsStore {
     }
 
     /// Basılacak altyazının biçimi, ya da kapalıysa nil; bkz. ``activeWatermark()`` neden tek yerde.
+    /// Başlığın son seçilen biçimi. Başlığın kendisi video başına ve bellekte (GalleryViewModel);
+    /// biçim ise bir sonraki başlığa da aynısı gelsin diye saklanıyor.
+    var titleStyle: TitleStyle {
+        get { .from(id: defaults.string(forKey: Key.titleStyle)) }
+        set { defaults.set(newValue.rawValue, forKey: Key.titleStyle) }
+    }
+
+    /// Dışa aktarılan her video 9:16 olsun (Ayarlar). Kapalı başlıyor: video kendi biçiminde çıkıyor.
+    /// Açıkken 9:16 olmayan video ortalanıp boşluğu ``verticalFill`` ile kapanıyor.
+    var exportVertical: Bool {
+        get { defaults.bool(forKey: Key.exportVertical) }
+        set { defaults.set(newValue, forKey: Key.exportVertical) }
+    }
+
+    /// 9:16 dışa aktarmada boşluğun dolgusu: siyah, beyaz ya da videonun bulanık hâli.
+    var verticalFill: VerticalFill {
+        get { .from(id: defaults.string(forKey: Key.verticalFill)) }
+        set { defaults.set(newValue.rawValue, forKey: Key.verticalFill) }
+    }
+
+    /// 9:16 dolgusu, ya da seçenek kapalıysa nil.
+    func activeVertical() -> VerticalFill? {
+        exportVertical ? verticalFill : nil
+    }
+
     func activeSubtitles() -> SubtitleStyle? {
         subtitles ? subtitleStyle : nil
     }
@@ -156,6 +181,9 @@ final class SettingsStore {
         static let watermarkPlacement = "watermark_placement"
         static let subtitles = "subtitles"
         static let subtitleStyle = "subtitle_style"
+        static let titleStyle = "title_style"
+        static let exportVertical = "export_vertical"
+        static let verticalFill = "vertical_fill"
         static let censorAudio = "censor_audio"
         static let censorInsults = "censor_insults"
         /// Plaka hızı ("hızlı"/"titiz") ve elle küfür işaretleme kaldırıldı; kayıtları açılışta siliniyor.

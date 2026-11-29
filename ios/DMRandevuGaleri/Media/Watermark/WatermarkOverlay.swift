@@ -62,6 +62,20 @@ final class WatermarkOverlay: @unchecked Sendable {
         return placed.composited(over: image)
     }
 
+    /// `watermark` "üstte sabit" ise etiketin karedeki alt kenarı (yukarıdan, karenin boyuna oranla),
+    /// değilse nil. Başlık bunun altına iniyor; bkz. ``WatermarkLayout/bottomEdge(_:labelWidth:labelHeight:frameWidth:frameHeight:)``.
+    static func bottomEdge(_ watermark: Watermark?, frameWidth: Double, frameHeight: Double) -> Double? {
+        guard let watermark, watermark.style.placement == .top else { return nil }
+        let label = renderLabel(watermark)
+        return WatermarkLayout.bottomEdge(
+            watermark.style.placement,
+            labelWidth: Double(label.width),
+            labelHeight: Double(label.height),
+            frameWidth: frameWidth,
+            frameHeight: frameHeight
+        )
+    }
+
     /// The label, drawn once. Rendered large and scaled down per frame rather than redrawn, so a
     /// video's worth of frames costs one text layout.
     ///

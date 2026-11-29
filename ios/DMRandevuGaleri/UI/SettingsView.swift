@@ -42,6 +42,13 @@ struct SettingsView: View {
     /// Aynı nedenle altyazı biçiminin de kopyası.
     @State private var subtitleStyle: SubtitleStyle
 
+    /// 9:16 dışa aktarma; aynı nedenle kopyası. Her değişiklik ViewModel'e gidiyor ki oynatıcıdaki
+    /// başlık da yerini hemen değiştirsin (9:16'da videonun üstündeki banda iniyor).
+    @State private var exportVertical: Bool
+    @State private var verticalFill: VerticalFill
+    let onVertical: (Bool) -> Void
+    let onVerticalFill: (VerticalFill) -> Void
+
     init(
         watermarkOn: Bool,
         watermarkStyle: WatermarkStyle,
@@ -50,12 +57,20 @@ struct SettingsView: View {
         subtitlesOn: Bool,
         subtitleStyle: SubtitleStyle,
         onSubtitleStyle: @escaping (SubtitleStyle) -> Void,
+        verticalOn: Bool,
+        verticalFill: VerticalFill,
+        onVertical: @escaping (Bool) -> Void,
+        onVerticalFill: @escaping (VerticalFill) -> Void,
         publishModel: GalleryViewModel? = nil,
         onUpgrade: @escaping (PlanTier) -> Void,
         onLoggedOut: @escaping () -> Void,
         onSessionLost: @escaping () -> Void
     ) {
         self.watermarkOn = watermarkOn
+        self._exportVertical = State(initialValue: verticalOn)
+        self._verticalFill = State(initialValue: verticalFill)
+        self.onVertical = onVertical
+        self.onVerticalFill = onVerticalFill
         self.onWatermarkStyle = onWatermarkStyle
         self.loadPreviewFrame = loadPreviewFrame
         self.subtitlesOn = subtitlesOn
@@ -104,6 +119,8 @@ struct SettingsView: View {
                 watermarkSection
 
                 subtitleSection
+
+                verticalSection
 
                 if let publishModel, let state = publishModel.publishState, state.enabled {
                     PublishSection(model: publishModel, state: state, onSessionLost: onSessionLost)
@@ -235,6 +252,54 @@ struct SettingsView: View {
         } footer: {
             Text(subtitlesOn ? Strings.settingsSubtitlesHintOn : Strings.settingsSubtitlesHintOff)
         }
+    }
+
+    // MARK: - 9:16
+
+    /// "Her zaman 9:16 dışa aktar" ve boşluğun dolgusu, arkadaki videonun bir karesiyle önizlenmiş.
+    /// Android ikizi `VerticalExportSection.kt`.
+    private var verticalSection: some View {
+        Section {
+            Toggle(Strings.settingsVerticalSwitch, isOn: Binding(
+                get: { exportVertical },
+                set: { on in
+                    exportVertical = on
+                    onVertical(on)
+                }
+            ))
+            .accessibilityIdentifier("verticalSwitch")
+            if exportVertical {
+                VerticalPreview(fill: verticalFill, frame: previewFrame)
+                    .frame(maxWidth: 140)
+                    .frame(maxWidth: .infinity)
+                Picker(Strings.settingsVertical, selection: Binding(
+                    get: { verticalFill },
+                    set: { fill in
+                        verticalFill = fill
+                        onVerticalFill(fill)
+                    }
+                )) {
+                    ForEach(VerticalFill.allCases, id: \.self) { fill in
+                        Text(fill.label).tag(fill)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityIdentifier("verticalFill")
+            }
+        } header: {
+            Text(Strings.settingsVertical)
+        } footer: {
+            Text(verticalHint)
+        }
+    }
+
+    private var verticalHint: String {
+        if !exportVertical { return Strings.settingsVerticalHintOff }
+        if let image = previewFrame?.image, VerticalFrame.isVertical(width: image.width, height: image.height) {
+            return Strings.settingsVerticalHintAlready
+        }
+        return Strings.settingsVerticalHintOn
     }
 
     private func swatch(_ look: WatermarkLook) -> some View {
@@ -503,5 +568,55 @@ private extension Color {
             blue: Double(argb & 0xFF) / 255,
             opacity: Double((argb >> 24) & 0xFF) / 255
         )
+    }
+}
+
+/// 9:16 bir kutu: ortada video karesi (sığdırılmış), çevresinde seçilen dolgu. Kare gelmediyse yatay
+/// bir yer tutucu, ki düzen yine görülsün. Bulanıklık dışa aktarmadakiyle aynı oranda (Core Image).
+private struct VerticalPreview: View {
+    let fill: VerticalFill
+    let frame: PreviewFrame?
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                fill == .white ? Color.white : Color.black
+                if fill == .blur, let frame {
+                    Image(decorative: frame.image, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .blur(radius: VerticalFrame.blurSigma * proxy.size.width)
+                        .clipped()
+                    Color.black.opacity(1 - VerticalFrame.blurDim)
+                }
+                if let frame {
+                    Image(decorative: frame.image, scale: 1)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    LinearGradient(
+                        colors: [Color(red: 0.18, green: 0.23, blue: 0.27), Color(red: 0.79, green: 0.83, blue: 0.85)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                }
+            }
+        }
+        .aspectRatio(VerticalFrame.aspect, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityIdentifier("verticalPreview")
+    }
+}
+
+extension VerticalFill {
+    /// Seçicide görünen ad.
+    var label: String {
+        switch self {
+        case .black: return Strings.verticalFillBlack
+        case .white: return Strings.verticalFillWhite
+        case .blur: return Strings.verticalFillBlur
+        }
     }
 }

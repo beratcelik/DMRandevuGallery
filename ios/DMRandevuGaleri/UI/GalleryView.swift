@@ -104,6 +104,10 @@ struct GalleryView: View {
                 subtitlesOn: model.subtitles,
                 subtitleStyle: model.subtitleStyle,
                 onSubtitleStyle: { model.setSubtitleStyle($0) },
+                verticalOn: model.exportVertical,
+                verticalFill: model.verticalFill,
+                onVertical: { model.setExportVertical($0) },
+                onVerticalFill: { model.setVerticalFill($0) },
                 publishModel: model.publishAvailable ? model : nil,
                 onUpgrade: { tier in
                     // İki sayfa aynı anda açılamıyor: Ayarlar kapanırken plan sayfası açılmazdı.

@@ -9,8 +9,8 @@ import Foundation
 /// the file.
 enum VideoFilterPipeline {
 
-    /// A composition that applies `blur` and `watermark` to every frame of `asset`, or nil when
-    /// neither was asked for.
+    /// A composition that applies `blur`, `subtitles`, `title` and `watermark` to every frame of
+    /// `asset`, or nil when none was asked for.
     ///
     /// The composition works for playback and for export without change — an `AVPlayerItem` and an
     /// `AVAssetExportSession` both take one.
@@ -18,13 +18,15 @@ enum VideoFilterPipeline {
         for asset: AVAsset,
         blur: BlurTimeline?,
         watermark: Watermark?,
-        subtitles: SubtitleOverlay? = nil
+        subtitles: SubtitleOverlay? = nil,
+        title: TitleOverlay? = nil,
+        vertical: VerticalFrameRenderer? = nil
     ) async throws -> AVMutableVideoComposition? {
         let mosaic = try blur.flatMap { timeline -> MosaicRenderer? in
             timeline.isEmpty ? nil : try MosaicRenderer(timeline: timeline)
         }
         let mark = watermark.map { WatermarkOverlay(watermark: $0) }
-        guard mosaic != nil || mark != nil || subtitles != nil else { return nil }
+        guard mosaic != nil || mark != nil || subtitles != nil || title != nil || vertical != nil else { return nil }
 
         let composition = try await AVMutableVideoComposition.videoComposition(
             with: asset
@@ -36,10 +38,19 @@ enum VideoFilterPipeline {
             var image = request.sourceImage
             if let mosaic { image = mosaic.apply(to: image, at: timeUS) }
             if let subtitles { image = subtitles.apply(to: image, at: timeUS) }
+            // Başlık altyazının üstünde, filigranın altında.
+            if let title, !title.inFrame { image = title.apply(to: image, at: timeUS) }
             // Filigran en üstte: bir altyazı onu örtmesin.
             if let mark { image = mark.apply(to: image, at: timeUS) }
+            // 9:16 çerçeve videoya basılanlardan SONRA: mozaik, altyazı ve filigran videonun kendi
+            // karesinde, oynatıcıda görüldüğü gibi; çerçeve yalnızca dolgu ekliyor.
+            if let vertical { image = vertical.apply(to: image) }
+            // Videonun üstünde bant kalıyorsa başlık çerçeveden de SONRA, o banda basılıyor (sahibi
+            // 9:16'yı açınca başlığın siyah alana gelmesini istedi; bkz. TitleLayout.autoTop).
+            if let title, title.inFrame { image = title.apply(to: image, at: timeUS) }
             request.finish(with: image, context: nil)
         }
+        if let vertical { composition.renderSize = vertical.renderSize }
 
         // The kernel is plain SDR maths and cannot read HDR input meaningfully. Pinning the
         // working space to Rec. 709 tone-maps anything wider on the way in, which is a no-op for

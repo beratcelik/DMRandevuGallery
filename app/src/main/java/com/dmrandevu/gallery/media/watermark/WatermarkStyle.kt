@@ -134,6 +134,22 @@ object WatermarkLayout {
         WatermarkPlacement.CENTER -> 0.0 to 0.0
     }
 
+    /**
+     * "Üstte sabit" etiketin alt kenarı, karenin yüksekliğine oranla (yukarıdan); başka yerlerde
+     * null. Başlık bunun altına iniyor: filigran her şeyin üstüne basılıyor ve başlığın ilk satırını
+     * örterdi (bkz. TitleLayout.top). [labelWidth] ve [labelHeight] etiket çiziminin pikselleri.
+     */
+    fun bottomEdge(
+        placement: WatermarkPlacement,
+        labelWidth: Int,
+        labelHeight: Int,
+        frameWidth: Int,
+        frameHeight: Int
+    ): Double? {
+        if (placement != WatermarkPlacement.TOP || frameHeight <= 0) return null
+        return TOP_INSET + labelHeight * scale(placement, labelWidth, frameWidth) / frameHeight
+    }
+
     private const val WIDTH = 0.34
     private const val CENTER_WIDTH = 0.62
     private const val TEXT_PIXELS = 96f

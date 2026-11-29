@@ -148,17 +148,38 @@ final class VideoExporter {
         // whole video to change nothing.
         let coverage = (blurred?.isEmpty == false) ? blurred : nil
         let censoring = (plan?.isEmpty == false) ? plan : nil
-        if coverage == nil && options.watermark == nil && subtitles == nil && censoring == nil {
+        let source = AVURLAsset(url: input)
+        // Videonun dik duruşuyla boyu: 9:16 çerçeve ve başlığın yeri buna bakıyor.
+        var upright = CGSize.zero
+        if options.vertical != nil || options.title != nil {
+            upright = try await wrapping("Reading the video size failed") { try await Self.uprightSize(of: source) }
+        }
+        // 9:16 yalnızca 9:16 olmayan videoda; zaten dikey olana dokunulmuyor.
+        var vertical: VerticalFrameRenderer?
+        if let fill = options.vertical,
+           let plan = VerticalFrame.plan(width: Int(upright.width.rounded()), height: Int(upright.height.rounded())) {
+            vertical = VerticalFrameRenderer(plan: plan, fill: fill)
+        }
+        // "Üstte sabit" filigran varsa başlık onun altına; 9:16 çerçevede videonun üstündeki banda iniyor.
+        let title = options.title.map { title in
+            TitleOverlay(title: title, stage: titleStage(
+                videoWidth: Double(upright.width), videoHeight: Double(upright.height),
+                watermark: options.watermark, vertical: vertical?.fill
+            ))
+        }
+        if coverage == nil && options.watermark == nil && subtitles == nil && title == nil && censoring == nil
+            && vertical == nil {
             return .nothingToDo
         }
 
-        let source = AVURLAsset(url: input)
         let composition = try await wrapping("Building the filter pass failed") {
             try await VideoFilterPipeline.composition(
                 for: source,
                 blur: coverage,
                 watermark: options.watermark,
-                subtitles: subtitles
+                subtitles: subtitles,
+                title: title,
+                vertical: vertical
             )
         }
 
@@ -187,6 +208,14 @@ final class VideoExporter {
             )
         }
         return .exported(url: output, blurred: blurred, censored: plan?.windows)
+    }
+
+    /// Videonun dik duruşuyla eni ve boyu (dönüş uygulanmış); okunamazsa sıfır (çerçeve eklenmiyor).
+    private static func uprightSize(of asset: AVAsset) async throws -> CGSize {
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { return .zero }
+        let (size, transform) = try await track.load(.naturalSize, .preferredTransform)
+        let upright = size.applying(transform)
+        return CGSize(width: abs(upright.width), height: abs(upright.height))
     }
 
     /// The original picture with the censored audio in place of its own.

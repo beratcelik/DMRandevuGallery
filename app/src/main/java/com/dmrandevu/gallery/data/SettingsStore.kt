@@ -2,7 +2,9 @@ package com.dmrandevu.gallery.data
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.dmrandevu.gallery.media.frame.VerticalFill
 import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
+import com.dmrandevu.gallery.media.title.TitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
 import com.dmrandevu.gallery.media.watermark.WatermarkLook
 import com.dmrandevu.gallery.media.watermark.WatermarkPlacement
@@ -94,6 +96,30 @@ class SettingsStore(private val prefs: SharedPreferences, private val allowServe
         get() = SubtitleStyle.fromId(prefs.getString(KEY_SUBTITLE_STYLE, null))
         set(value) = prefs.edit { putString(KEY_SUBTITLE_STYLE, value.id) }
 
+    /**
+     * Başlığın son seçilen biçimi. Başlığın kendisi video başına ve bellekte (GalleryViewModel);
+     * biçim ise bir sonraki başlığa da aynısı gelsin diye saklanıyor.
+     */
+    var titleStyle: TitleStyle
+        get() = TitleStyle.fromId(prefs.getString(KEY_TITLE_STYLE, null))
+        set(value) = prefs.edit { putString(KEY_TITLE_STYLE, value.id) }
+
+    /**
+     * Dışa aktarılan her video 9:16 olsun (Ayarlar). Kapalı başlıyor: video kendi biçiminde çıkıyor.
+     * Açıkken 9:16 olmayan video ortalanıp boşluğu [verticalFill] ile kapanıyor.
+     */
+    var exportVertical: Boolean
+        get() = prefs.getBoolean(KEY_EXPORT_VERTICAL, false)
+        set(value) = prefs.edit { putBoolean(KEY_EXPORT_VERTICAL, value) }
+
+    /** 9:16 dışa aktarmada boşluğun dolgusu: siyah, beyaz ya da videonun bulanık hâli. */
+    var verticalFill: VerticalFill
+        get() = VerticalFill.fromId(prefs.getString(KEY_VERTICAL_FILL, null))
+        set(value) = prefs.edit { putString(KEY_VERTICAL_FILL, value.id) }
+
+    /** 9:16 dolgusu, ya da seçenek kapalıysa null; bkz. [activeWatermark] neden tek yerde. */
+    fun activeVertical(): VerticalFill? = verticalFill.takeIf { exportVertical }
+
     /** Basılacak altyazının biçimi, ya da kapalıysa null; bkz. [activeWatermark] neden tek yerde. */
     fun activeSubtitles(): SubtitleStyle? = subtitleStyle.takeIf { subtitles }
 
@@ -160,6 +186,9 @@ class SettingsStore(private val prefs: SharedPreferences, private val allowServe
         private const val KEY_WATERMARK_PLACEMENT = "watermark_placement"
         private const val KEY_SUBTITLES = "subtitles"
         private const val KEY_SUBTITLE_STYLE = "subtitle_style"
+        private const val KEY_TITLE_STYLE = "title_style"
+        private const val KEY_EXPORT_VERTICAL = "export_vertical"
+        private const val KEY_VERTICAL_FILL = "vertical_fill"
         private const val KEY_TOUR_BUILD = "tour_shown_build"
         private const val KEY_CENSOR_AUDIO = "censor_audio"
         private const val KEY_CENSOR_INSULTS = "censor_insults"

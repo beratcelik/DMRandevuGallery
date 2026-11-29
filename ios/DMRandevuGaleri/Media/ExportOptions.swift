@@ -11,6 +11,8 @@ struct ExportOptions: Equatable {
     var watermark: Watermark?
     /// Konuşmayı yazıya döküp bu biçimde videoya bas, ya da nil. Biplenen kelimeler altyazıda yıldızlı.
     var subtitles: SubtitleStyle?
+    /// Videonun başında efektle beliren başlık, ya da nil. Video başına; operatör yazıyor.
+    var title: VideoTitle?
     /// Videonun konuşmasının nereden alınacağı (sunucu, ElevenLabs Scribe). Altyazı da küfür filtresi
     /// de buna dayanıyor; ikisinden biri istenip bu yoksa dışa aktarma bozuluyor.
     var speech: SpeechSource?
@@ -18,9 +20,13 @@ struct ExportOptions: Equatable {
     var censorAudio = false
     /// Whether milder insults are beeped too, or only outright profanity.
     var censorInsults = false
+    /// 9:16 olmayan videoyu ortalayıp 9:16 bir kareye koy, boşluğu bu dolguyla kapat; ya da nil
+    /// (videonun kendi biçimi). Zaten 9:16 olan videoya dokunulmuyor (bkz. ``VerticalFrame``).
+    var vertical: VerticalFill?
 
     var changesNothing: Bool {
-        !blurFaces && !blurPlates && watermark == nil && subtitles == nil && !censorAudio
+        !blurFaces && !blurPlates && watermark == nil && subtitles == nil && title == nil && !censorAudio
+            && vertical == nil
     }
 
     static let none = ExportOptions()

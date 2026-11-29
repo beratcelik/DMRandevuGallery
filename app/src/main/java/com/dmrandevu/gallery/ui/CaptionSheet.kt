@@ -53,6 +53,7 @@ import com.dmrandevu.gallery.media.InstagramSharing
 import com.dmrandevu.gallery.media.ExportOptions
 import com.dmrandevu.gallery.media.speech.SpeechSource
 import com.dmrandevu.gallery.media.VideoExporter
+import com.dmrandevu.gallery.media.title.VideoTitle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -63,7 +64,9 @@ fun CaptionSheet(
     rawMediaUrl: String,
     onSessionLost: () -> Unit,
     onDismiss: () -> Unit,
-    toaster: Toaster
+    toaster: Toaster,
+    /** Bu videonun başlığı; paylaşılan videoya da basılıyor. */
+    title: VideoTitle? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -236,9 +239,11 @@ fun CaptionSheet(
                                             blurPlates = settings.blurPlates,
                                             watermark = settings.activeWatermark(),
                                             subtitles = settings.activeSubtitles(),
+                                            title = title,
                                             speech = SpeechSource(rawMediaUrl, conversation.salonId),
                                             censorAudio = settings.censorAudio,
                                             censorInsults = settings.censorInsults,
+                                            vertical = settings.activeVertical(),
                                             // ELLE İŞARETLEME KİPİ DE GEÇİYOR. Atlandığında varsayılan
                                             // false oluyordu: operatör "elle" kipini seçip küfürleri
                                             // kendi işaretlediği hâlde bu sayfadan paylaştığında video

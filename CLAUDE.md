@@ -47,6 +47,7 @@ xcodebuild test -project ios/DMRandevuGaleri.xcodeproj -scheme DMRandevuGaleri \
 - The Xcode project uses file-system-synchronized groups. A new `.swift` file under `ios/DMRandevuGaleri/` is picked up automatically, with no `project.pbxproj` edit needed.
 - Test environment variables:
   - `DMRANDEVU_SAMPLE_VIDEO`: a clip for `VideoExportTests`. The face case runs on a device only.
+  - `DMRANDEVU_LANDSCAPE_VIDEO`: a landscape clip for the 9:16 cases in `VideoExportTests`.
   - `DMRANDEVU_USER`, `DMRANDEVU_PASS`: the review demo account for `GalleryUITests` (the hidden login behind a long press on the logo; Instagram sign-in cannot be driven by a test).
   - `DMRANDEVU_MOCK_SERVER`: the local stand-in server for `SettingsUITests` and `PublishUITests`, handed to the app as the `-debug_server` launch argument (debug builds only).
 - Run UI tests in the simulator unless the phone is unlocked and awake.
@@ -91,6 +92,8 @@ The paths below are Android paths. iOS mirrors them under `ios/DMRandevuGaleri/`
   **Invariant:** when any filter is requested and the export fails, it throws. It never falls back to delivering the unfiltered video. The watermark preview runs through the same code as the export.
 - **`media/speech/`**: `Transcripts` gets a video's speech as timed words from the server (`POST /admin/transcribe`, ElevenLabs Scribe; the phone uploads only the audio track) and keeps them per video URL, so playback and export share one request.
 - **`media/subtitle/`** turns those words into cues (`SubtitleCues`, pure, tested on both platforms), draws them (`SubtitleRenderer`) over the player while it plays and burns them into the export.
+- **`media/title/`** is the headline the operator writes for one video (rail button "Başlık", `ui/TitleSheet.kt` / `UI/TitleSheetView.swift`): four styles with entrance effects, shown over the first four seconds while playing and burned into the export. `TitleText`, `TitleMotion` and `TitleLayout` are pure and tested on both platforms; `TitleRenderer` draws, `TitleOverlay` burns. Titles live in `GalleryViewModel.titles` by page id, in memory only.
+- **`media/frame/`** is the "Her zaman 9:16 dışa aktar" setting: `VerticalFrame` (pure, tested on both platforms) sizes the 9:16 frame and places the video; `VerticalFrameEffect` (GL) / `VerticalFrameRenderer` (Core Image) draws it last in the export, after every overlay, with a black, white or blurred fill. An already 9:16 video is left untouched.
 - **`media/censor/`** finds swearing in the same transcript with `ProfanityLexicon` and beeps it with `BeepPatcher`; the vocal separator runs only inside the beep windows so the background keeps playing.
   - There is no speech recognition on the phone any more (whisper.cpp was removed in November 2026). The README section "Küfür filtresi" has why and how the beep padding was measured.
   - The separator model (67 MB) downloads at runtime on Android into `filesDir/censor-models`, checked by SHA-256; iOS bundles it.

@@ -151,6 +151,21 @@ enum WatermarkLayout {
         }
     }
 
+    /// "Üstte sabit" etiketin alt kenarı, karenin yüksekliğine oranla (yukarıdan); başka yerlerde nil.
+    /// Başlık bunun altına iniyor: filigran her şeyin üstüne basılıyor ve başlığın ilk satırını
+    /// örterdi (bkz. ``TitleLayout/top(watermarkBottom:)``). `labelWidth` ve `labelHeight` etiket
+    /// çiziminin pikselleri.
+    static func bottomEdge(
+        _ placement: WatermarkPlacement,
+        labelWidth: Double,
+        labelHeight: Double,
+        frameWidth: Double,
+        frameHeight: Double
+    ) -> Double? {
+        guard placement == .top, frameHeight > 0 else { return nil }
+        return topInset + labelHeight * scale(placement, labelPixels: labelWidth, framePixels: frameWidth) / frameHeight
+    }
+
     private static let width = 0.34
     private static let centerWidth = 0.62
     private static let textPixels = 96.0

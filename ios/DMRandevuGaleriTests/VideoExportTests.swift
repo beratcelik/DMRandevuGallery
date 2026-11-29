@@ -188,6 +188,150 @@ final class VideoExportTests: XCTestCase {
         return (try await frame(at: 1, of: input), try await frame(at: 1, of: url))
     }
 
+    // MARK: - Title
+
+    // Başlık gerçekten videoya basılıyor mu: üstteki bantta, ilk saniyelerde, biçimin renginde — ve
+    // dört saniyeden sonra kalkmış mı. Android ikizi `TitleExportTest.kt`.
+
+    func testBracketTitleIsWhiteBoxesBesideARedBar() async throws {
+        let frames = try await exportTitle(.bracket)
+        XCTAssertGreaterThan(titleGain(frames, redTest), 2_000, "no red bar")
+        XCTAssertGreaterThan(titleGain(frames, whiteTest), 20_000, "no white boxes")
+        assertTitleGone(frames)
+    }
+
+    func testHighlightTitleIsYellow() async throws {
+        let frames = try await exportTitle(.highlight)
+        XCTAssertGreaterThan(titleGain(frames, yellowTest), 20_000, "no yellow")
+        assertTitleGone(frames)
+    }
+
+    func testPopTitleIsWhiteLettering() async throws {
+        let frames = try await exportTitle(.pop)
+        XCTAssertGreaterThan(titleGain(frames, whiteTest), 5_000, "no lettering")
+        assertTitleGone(frames)
+    }
+
+    func testFlashTitleIsRedBoxes() async throws {
+        let frames = try await exportTitle(.flash)
+        XCTAssertGreaterThan(titleGain(frames, redTest), 20_000, "no red boxes")
+        assertTitleGone(frames)
+    }
+
+    /// Kaynağın ve dışa aktarılanın karesi, başlık dururken (2 sn) ve kalktıktan sonra (4,6 sn).
+    private struct TitleFrames {
+        let before: CGImage
+        let shown: CGImage
+        let beforeLate: CGImage
+        let late: CGImage
+    }
+
+    private func exportTitle(_ style: TitleStyle) async throws -> TitleFrames {
+        let input = try sampleVideo()
+        let output = try scratch("title-\(style.rawValue).mp4")
+        let title = VideoTitle(text: "Sonunda Kaynakçılar\nÖğrenci çocukları da\nİsyan ettirdi!", style: style)
+        let result = try await exporter.export(input: input, output: output, options: ExportOptions(title: title)) { _ in }
+        guard case .exported(let url, _, _) = result else {
+            XCTFail("A title has to re-encode")
+            throw XCTSkip("no export")
+        }
+        return TitleFrames(
+            before: try await frame(at: 2, of: input),
+            shown: try await frame(at: 2, of: url),
+            beforeLate: try await frame(at: 4.6, of: input),
+            late: try await frame(at: 4.6, of: url)
+        )
+    }
+
+    /// Başlık bandında (karenin üstten %10'u ile %45'i arası) `test`'e uyan piksel artışı.
+    private func titleGain(_ frames: TitleFrames, _ test: (UInt8, UInt8, UInt8) -> Bool) -> Int {
+        pixels(frames.shown, rows: 0.10..<0.45, test) - pixels(frames.before, rows: 0.10..<0.45, test)
+    }
+
+    private func assertTitleGone(_ frames: TitleFrames) {
+        for test in [redTest, yellowTest] {
+            let left = pixels(frames.late, rows: 0.10..<0.45, test) - pixels(frames.beforeLate, rows: 0.10..<0.45, test)
+            XCTAssertLessThan(left, 1_500, "title still there after four seconds")
+        }
+    }
+
+    // MARK: - 9:16
+
+    // Yatay bir video 1080×1920 bir kareye ortalanıyor, bantlar seçilen dolguda; zaten dikey olan video
+    // yeniden kodlanmıyor. Yatay klip `DMRANDEVU_LANDSCAPE_VIDEO` ile veriliyor, yoksa atlanıyor.
+    // Android ikizi `VerticalExportTest.kt`.
+
+    func testVerticalBlackBarsAboveAndBelow() async throws {
+        let frame = try await exportLandscape(.black)
+        let black: (UInt8, UInt8, UInt8) -> Bool = { r, g, b in r < 20 && g < 20 && b < 20 }
+        XCTAssertGreaterThan(share(frame, rows: 0.05..<0.25, black), 0.98, "bars are not black")
+        XCTAssertGreaterThan(share(frame, rows: 0.75..<0.95, black), 0.98, "bars are not black")
+        XCTAssertLessThan(share(frame, rows: 0.40..<0.60, black), 0.5, "the video is missing")
+    }
+
+    func testVerticalWhiteBars() async throws {
+        let frame = try await exportLandscape(.white)
+        XCTAssertGreaterThan(share(frame, rows: 0.05..<0.25, whiteTest), 0.98, "bars are not white")
+    }
+
+    func testVerticalBlurredBarsCarryThePicture() async throws {
+        let frame = try await exportLandscape(.blur)
+        let flat: (UInt8, UInt8, UInt8) -> Bool = { r, g, b in (r < 20 && g < 20 && b < 20) || (r > 235 && g > 235 && b > 235) }
+        XCTAssertLessThan(share(frame, rows: 0.05..<0.25, flat), 0.2, "bars are flat")
+    }
+
+    func testVerticalTitleSitsInTheBarAboveTheVideo() async throws {
+        // Videonun üstünde bant kalıyorsa başlık oraya, videonun hemen üstüne iniyor (TitleLayout.autoTop).
+        let frame = try await exportLandscape(.black, title: VideoTitle(text: "Köprüde zincirleme kaza", style: .flash))
+        // Video 656..1264 arasında (karenin %34'ü ile %66'sı).
+        XCTAssertGreaterThan(share(frame, rows: 0.12..<0.34, redTest), 0.01, "no title in the bar")
+        XCTAssertLessThan(share(frame, rows: 0.35..<0.65, redTest), 0.001, "the title is on the picture")
+    }
+
+    func testVerticalDraggedTitleStaysWhereItWasPut() async throws {
+        // Elle verilen yer çerçevenin oranı: alt banda konan başlık orada çıkıyor.
+        let title = VideoTitle(text: "Köprüde zincirleme kaza", style: .flash, position: TitlePosition(x: 0.1, y: 0.75))
+        let frame = try await exportLandscape(.black, title: title, name: "vertical-dragged.mp4")
+        XCTAssertGreaterThan(share(frame, rows: 0.74..<0.90, redTest), 0.01, "no title in the lower bar")
+        XCTAssertLessThan(share(frame, rows: 0.05..<0.66, redTest), 0.001, "the title is still at the top")
+    }
+
+    func testVerticalLeavesAnAlreadyVerticalVideoAlone() async throws {
+        let input = try sampleVideo()
+        let size = try await size(of: AVURLAsset(url: input))
+        try XCTSkipUnless(VerticalFrame.isVertical(width: Int(size.width), height: Int(size.height)), "the sample is not 9:16")
+        let result = try await exporter.export(
+            input: input, output: try scratch("vertical-untouched.mp4"), options: ExportOptions(vertical: .blur)
+        ) { _ in }
+        guard case .nothingToDo = result else { return XCTFail("an already vertical video was re-encoded") }
+    }
+
+    private func exportLandscape(_ fill: VerticalFill, title: VideoTitle? = nil, name: String? = nil) async throws -> CGImage {
+        guard let path = ProcessInfo.processInfo.environment["DMRANDEVU_LANDSCAPE_VIDEO"],
+              FileManager.default.fileExists(atPath: path) else {
+            throw XCTSkip("Set DMRANDEVU_LANDSCAPE_VIDEO to a landscape clip to run this")
+        }
+        let output = try scratch(name ?? "vertical-\(fill.rawValue)\(title == nil ? "" : "-title").mp4")
+        let result = try await exporter.export(
+            input: URL(fileURLWithPath: path), output: output, options: ExportOptions(title: title, vertical: fill)
+        ) { _ in }
+        guard case .exported(let url, _, _) = result else {
+            XCTFail("A landscape video has to be reframed")
+            throw XCTSkip("no export")
+        }
+        let size = try await size(of: AVURLAsset(url: url))
+        XCTAssertEqual(size.width, 1080)
+        XCTAssertEqual(size.height, 1920)
+        return try await frame(at: 2, of: url)
+    }
+
+    /// `rows` bandındaki piksellerin `test`'e uyan payı.
+    private func share(_ image: CGImage, rows: Range<Double>, _ test: (UInt8, UInt8, UInt8) -> Bool) -> Double {
+        let all = Double(image.width) * Double(image.height) * (rows.upperBound - rows.lowerBound)
+        return Double(pixels(image, rows: rows, test)) / all
+    }
+
+    private let redTest: (UInt8, UInt8, UInt8) -> Bool = { r, g, b in r > 190 && g < 60 && b < 60 }
     private let whiteTest: (UInt8, UInt8, UInt8) -> Bool = { r, g, b in r > 235 && g > 235 && b > 235 }
     private let yellowTest: (UInt8, UInt8, UInt8) -> Bool = { r, g, b in r > 200 && g > 170 && b < 80 }
 

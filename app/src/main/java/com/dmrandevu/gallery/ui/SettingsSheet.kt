@@ -69,6 +69,7 @@ import com.dmrandevu.gallery.data.PlanTier
 import androidx.compose.material3.Button
 import com.dmrandevu.gallery.data.SubscriptionSummary
 import com.dmrandevu.gallery.data.UnauthorizedException
+import com.dmrandevu.gallery.media.frame.VerticalFill
 import com.dmrandevu.gallery.media.subtitle.SubtitleStyle
 import com.dmrandevu.gallery.media.watermark.Watermark
 import com.dmrandevu.gallery.media.watermark.WatermarkLook
@@ -107,6 +108,10 @@ fun SettingsSheet(
     subtitlesOn: Boolean,
     subtitleStyle: SubtitleStyle,
     onSubtitleStyle: (SubtitleStyle) -> Unit,
+    verticalOn: Boolean,
+    verticalFill: VerticalFill,
+    onVertical: (Boolean) -> Unit,
+    onVerticalFill: (VerticalFill) -> Unit,
     /** "Otomatik paylaşım" bölümü; yalnızca API paylaşımının açık olduğu hesapta verilir. */
     publishSection: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -190,6 +195,16 @@ fun SettingsSheet(
                     style = subtitleStyle,
                     frame = previewFrame,
                     onStyle = onSubtitleStyle
+                )
+
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+                VerticalExportSection(
+                    on = verticalOn,
+                    fill = verticalFill,
+                    frame = previewFrame,
+                    onToggle = onVertical,
+                    onFill = onVerticalFill
                 )
 
                 HorizontalDivider(Modifier.padding(vertical = 16.dp))
